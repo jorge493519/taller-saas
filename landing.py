@@ -1,72 +1,251 @@
 import streamlit as st
 
-st.set_page_config(page_title="Taller SaaS", page_icon="🏭", layout="wide")
+st.set_page_config(page_title="Taller SaaS - Gestión Industrial", layout="wide")
 
-# --- CSS BÁSICO ---
+# ─── ESTILOS CSS (AZUL CNC Y BLANCO) ───
 st.markdown("""
 <style>
-    #MainMenu {visibility: hidden;} footer {visibility: hidden;} header {visibility: hidden;}
-    .stApp { background-color: #F8FAFC; }
-    .stButton > button { background-color: #2563EB; color: white; border-radius: 8px; height: 50px; font-size: 18px; font-weight: bold; border: none; }
-    .price-card { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); text-align: center; height: 100%; border: 1px solid #E2E8F0; }
-    .price-card h3 { margin-bottom: 10px; color: #0F172A; }
-    .price-card .price { font-size: 40px; font-weight: bold; color: #2563EB; margin: 20px 0; }
-    .price-card ul { list-style: none; padding: 0; text-align: left; color: #475569; }
-    .price-card ul li { margin-bottom: 10px; font-size: 15px; }
+    /* Fondo principal blanco */
+    .stApp { background-color: #F8F9FA; color: #1E293B; }
+    
+    /* Títulos en azul oscuro industrial */
+    h1, h2, h3 { color: #0F172A !important; font-family: 'Segoe UI', sans-serif; }
+    
+    /* Botón principal: Azul eléctrico */
+    .stButton>button {
+        background-color: #0056B3; /* Azul CNC */
+        color: white;
+        border-radius: 4px; 
+        height: 3em;
+        width: 100%;
+        font-size: 16px;
+        font-weight: bold;
+        border: none;
+        transition: background-color 0.3s;
+    }
+    .stButton>button:hover { background-color: #004085; }
+    
+    /* Tarjetas de características */
+    .feature-card {
+        background-color: white;
+        padding: 25px;
+        border-radius: 8px;
+        border-top: 4px solid #0056B3;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        margin-bottom: 20px;
+        height: 100%;
+    }
+    .feature-card h3 { color: #1E293B !important; font-size: 18px; }
+    .feature-card p { color: #475569; }
+    
+    /* Tarjetas de precios */
+    .price-card {
+        background-color: white;
+        padding: 30px;
+        border-radius: 8px;
+        text-align: center;
+        border: 1px solid #E2E8F0;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+    }
+    .price-card h2 { color: #0056B3 !important; }
+    .price-card h1 { color: #1E293B !important; font-size: 40px; }
+    .price-card p { color: #475569; }
+    .price-card hr { border-color: #E2E8F0; }
+    
+    /* Destacar plan intermedio */
+    .popular {
+        border: 2px solid #0056B3;
+        transform: scale(1.02); 
+        box-shadow: 0 8px 15px rgba(0,86,179,0.15);
+    }
+    
+    /* Barra superior de navegación simulada */
+    .navbar {
+        background-color: #0056B3;
+        padding: 15px 30px;
+        border-radius: 8px;
+        margin-bottom: 30px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: white;
+    }
+    
+    /* Simulador de pantallas (Mockups) */
+    .mockup-box {
+        background-color: #E2E8F0;
+        height: 250px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid #CBD5E1;
+        margin-bottom: 10px;
+    }
+    
+    /* Caja destacada de IA */
+    .ia-box {
+        background: linear-gradient(135deg, #0056B3 0%, #003d82 100%);
+        color: white;
+        padding: 40px;
+        border-radius: 12px;
+        text-align: center;
+        margin: 40px 0;
+    }
+    .ia-box h2 { color: white !important; }
+    .ia-box p { font-size: 18px; color: #E2E8F0; }
 </style>
 """, unsafe_allow_html=True)
 
-# --- HEADER ---
-st.markdown("<div style='text-align: center; margin-bottom: 40px; margin-top: 20px;'><h1 style='font-size: 60px; font-weight: 800; color: #0F172A; line-height: 1.1; letter-spacing: -1px;'>Conectamos cada proceso.<br><span style='color: #2563EB;'>Potenciamos tu empresa.</span></h1><p style='font-size: 20px; color: #64748B; max-width: 700px; margin: 20px auto;'>Centraliza la operación de tu taller de submaquila. Controla tu inventario, ensambla productos y cobra a tiempo, todo desde una sola plataforma.</p><a href='http://localhost:8501' target='_blank'><button style='background-color: #0F172A; color: white; border: none; padding: 16px 40px; border-radius: 8px; font-size: 18px; font-weight: bold; cursor: pointer; margin-top: 10px;'>Solicita tu demo →</button></a><p style='font-size: 12px; color: #94A3B8; margin-top: 15px;'>+100 talleres ya operan con Taller SaaS</p></div>", unsafe_allow_html=True)
+# ─── BARRA DE NAVEGACIÓN ───
+st.markdown("""
+<div class="navbar">
+    <h2 style="color: white !important; margin: 0;">⚙️ TallerSaaS CNC</h2>
+    <div>
+        <span style="margin-right: 20px; font-weight: bold;">Características</span>
+        <span style="margin-right: 20px; font-weight: bold;">Precios</span>
+        <span style="font-weight: bold;">Iniciar Sesión</span>
+    </div>
+</div>
+""", unsafe_allow_html=True)
 
-# --- MOCKUP ---
-col_espacio, col_mockup, col_espacio2 = st.columns([1, 2, 1])
-with col_mockup:
-    st.markdown("<div style='position: relative; background: #F1F5F9; padding: 20px; border-radius: 20px; border: 1px solid #E2E8F0; height: 400px; overflow: hidden;'><div style='position: absolute; top: 20px; left: 20px; background: white; padding: 15px; border-radius: 12px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); width: 160px; z-index: 2;'><p style='margin:0; font-size: 12px; color: #64748B;'>Finanzas</p><h3 style='margin:5px 0; font-size: 24px; color: #0F172A;'>$1.8M</h3><p style='margin:0; font-size: 12px; color: #10B981;'>↑ 9.6% <span style='color:#94A3B8;'>vs. período anterior</span></p></div><div style='position: absolute; top: 40px; right: 20px; background: white; padding: 15px; border-radius: 12px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); width: 160px; z-index: 2;'><p style='margin:0; font-size: 12px; color: #64748B;'>Operaciones</p><h3 style='margin:5px 0; font-size: 24px; color: #0F172A;'>568</h3><p style='margin:0; font-size: 12px; color: #10B981;'>↑ 6.3% <span style='color:#94A3B8;'>vs. período anterior</span></p></div><div style='position: absolute; bottom: 40px; left: 30px; background: white; padding: 15px; border-radius: 12px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); width: 160px; z-index: 2;'><p style='margin:0; font-size: 12px; color: #64748B;'>Inventario</p><h3 style='margin:5px 0; font-size: 24px; color: #0F172A;'>15</h3><p style='margin:0; font-size: 12px; color: #10B981;'>↑ 11.3% <span style='color:#94A3B8;'>vs. período anterior</span></p></div><div style='position: absolute; bottom: 20px; right: 40px; background: white; padding: 15px; border-radius: 12px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); width: 160px; z-index: 2;'><p style='margin:0; font-size: 12px; color: #64748B;'>Clientes Activos</p><h3 style='margin:5px 0; font-size: 24px; color: #0F172A;'>1,248</h3><p style='margin:0; font-size: 12px; color: #10B981;'>↑ 8.2% <span style='color:#94A3B8;'>vs. período anterior</span></p></div><div style='position: absolute; top: 100px; left: 50%; transform: translateX(-50%); background: #FFFFFF; width: 75%; height: 280px; border-radius: 12px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); border: 1px solid #E2E8F0; overflow: hidden; display: flex;'><div style='width: 20%; background: #F8FAFC; border-right: 1px solid #E2E8F0; padding: 10px;'><div style='height: 8px; width: 80%; background: #CBD5E1; border-radius: 4px; margin-bottom: 15px;'></div><div style='height: 8px; width: 60%; background: #E2E8F0; border-radius: 4px; margin-bottom: 8px;'></div><div style='height: 8px; width: 70%; background: #E2E8F0; border-radius: 4px; margin-bottom: 8px;'></div><div style='height: 8px; width: 50%; background: #E2E8F0; border-radius: 4px;'></div></div><div style='width: 80%; padding: 15px;'><div style='height: 10px; width: 40%; background: #CBD5E1; border-radius: 4px; margin-bottom: 20px;'></div><div style='display: flex; gap: 10px; margin-bottom: 20px;'><div style='flex: 1; height: 50px; background: #F1F5F9; border-radius: 6px;'></div><div style='flex: 1; height: 50px; background: #F1F5F9; border-radius: 6px;'></div><div style='flex: 1; height: 50px; background: #F1F5F9; border-radius: 6px;'></div></div><div style='width: 100%; height: 100px; background: #F8FAFC; border-radius: 6px; border: 1px solid #E2E8F0; padding: 10px;'><div style='height: 6px; width: 90%; background: #E2E8F0; margin-bottom: 8px;'></div><div style='height: 6px; width: 80%; background: #E2E8F0; margin-bottom: 8px;'></div><div style='height: 6px; width: 85%; background: #E2E8F0; margin-bottom: 8px;'></div><div style='height: 6px; width: 60%; background: #E2E8F0;'></div></div></div></div></div>", unsafe_allow_html=True)
+# ─── HERO SECTION ───
+col_hero_text, col_hero_img = st.columns([1.2, 1])
 
-st.divider()
+with col_hero_text:
+    st.title("Control total de tu taller en la palma de tu mano.")
+    st.subheader("Software de gestión para talleres de CNC, Soldadura y Mecánica de precisión.")
+    st.write("Optimiza tus tiempos, reduce el desperdicio de material y entrega a tiempo. Todo desde la nube, sin instalar nada.")
+    st.write("") 
+    st.button("🚀 Prueba Gratis 14 días", key="cta_hero")
+    
+with col_hero_img:
+    # Aquí puedes poner un st.image() cuando tengas la foto real
+    st.markdown("""
+    <div style="background-color: #E2E8F0; height: 300px; border-radius: 8px; display: flex; align-items: center; justify-content: center; border: 2px dashed #94A3B8;">
+        <h3 style="color: #64748B !important; margin: 0;">🖼️ Imagen de Fresadora CNC</h3>
+    </div>
+    """, unsafe_allow_html=True)
 
-# --- LOGOS ---
-st.markdown("<p style='text-align: center; color: #94A3B8; font-size: 14px; letter-spacing: 2px; margin-top: 40px; margin-bottom: 20px;'>EMPRESAS QUE OPERAN CON TALLER SAAS</p>", unsafe_allow_html=True)
-col_log1, col_log2, col_log3, col_log4 = st.columns(4)
-with col_log1: st.markdown("<h3 style='text-align: center; color: #CBD5E1;'>HALDEX</h3>", unsafe_allow_html=True)
-with col_log2: st.markdown("<h3 style='text-align: center; color: #CBD5E1;'>ACEROS NORTE</h3>", unsafe_allow_html=True)
-with col_log3: st.markdown("<h3 style='text-align: center; color: #CBD5E1;'>MAQ. INDUSTRIAL</h3>", unsafe_allow_html=True)
-with col_log4: st.markdown("<h3 style='text-align: center; color: #CBD5E1;'>TECNO-TALLER</h3>", unsafe_allow_html=True)
+st.write("---")
 
-st.markdown("<br><br>", unsafe_allow_html=True)
+# ─── LOS 3 DOLORES ───
+st.header("¿Problemas en el piso de producción?")
+col1, col2, col3 = st.columns(3)
 
-# --- PROBLEMA / SOLUCIÓN ---
-st.markdown("<h2 style='text-align: center; color: #0F172A; margin-top: 50px;'>¿Por qué dejar de usar Excel?</h2>", unsafe_allow_html=True)
-st.markdown("<p style='text-align: center; color: #64748B; margin-bottom: 40px;'>Los talleres pierden tiempo y dinero por no tener control de sus lotes y entregas.</p>", unsafe_allow_html=True)
+with col1:
+    st.markdown("""
+    <div class="feature-card">
+        <h3>📉 Desperdicio de Material</h3>
+        <p>No saber cuánta materia prima se gastó en un trabajo te cuesta dinero.</p>
+        <p><strong>✅ Solución:</strong> Descuento exacto de insumos por Orden de Trabajo.</p>
+    </div>
+    """, unsafe_allow_html=True)
 
-col_p1, col_p2, col_p3 = st.columns(3)
-with col_p1: st.markdown("<div style='background: white; padding: 30px; border-radius: 12px; text-align: center; border: 1px solid #E2E8F0; height: 100%;'><h1 style='font-size: 40px; margin: 0;'>❌</h1><h3>Sin control de lotes</h3><p style='color: #64748B;'>No sabes qué pieza se fue a qué cliente ni en qué fecha.</p></div>", unsafe_allow_html=True)
-with col_p2: st.markdown("<div style='background: white; padding: 30px; border-radius: 12px; text-align: center; border: 1px solid #E2E8F0; height: 100%;'><h1 style='font-size: 40px; margin: 0;'>❌</h1><h3>Errores en entregas</h3><p style='color: #64748B;'>Pierdes piezas o entregas de más porque no hay un sistema que valide.</p></div>", unsafe_allow_html=True)
-with col_p3: st.markdown("<div style='background: white; padding: 30px; border-radius: 12px; text-align: center; border: 1px solid #E2E8F0; height: 100%;'><h1 style='font-size: 40px; margin: 0;'>❌</h1><h3>Facturas a 40 días</h3><p style='color: #64748B;'>Se te pasa la fecha de cobro y te quedas sin flujo de efectivo.</p></div>", unsafe_allow_html=True)
+with col2:
+    st.markdown("""
+    <div class="feature-card">
+        <h3>⏱️ Tiempos Muertos</h3>
+        <p>No saber en qué etapa va cada pieza o proyecto genera retrasos.</p>
+        <p><strong>✅ Solución:</strong> Tablero Kanban visual en tiempo real.</p>
+    </div>
+    """, unsafe_allow_html=True)
 
-st.markdown("<br><br>", unsafe_allow_html=True)
+with col3:
+    st.markdown("""
+    <div class="feature-card">
+        <h3>💸 Cuentas por Cobrar</h3>
+        <p>Entregas mercancía y luego se te olvida a quién facturarle.</p>
+        <p><strong>✅ Solución:</strong> Control de Remisiones y Cobranza automatizada.</p>
+    </div>
+    """, unsafe_allow_html=True)
 
-# --- CARACTERÍSTICAS ---
-st.markdown("<h2 style='text-align: center; color: #0F172A;'>La solución que tu negocio necesita</h2>", unsafe_allow_html=True)
-st.markdown("<p style='text-align: center; color: #64748B; margin-bottom: 40px;'>Todo lo que un taller de submaquila requiere, en un solo software.</p>", unsafe_allow_html=True)
+st.write("---")
 
-col_f1, col_f2, col_f3, col_f4 = st.columns(4)
-features = [("📦", "Inventario de Materia Prima", "Recibe lotes, genera etiquetas con código de barras y controla tus existencias."), ("🛠️", "Ensamble de Producto", "Convierte materia prima en producto terminado con un clic y descuenta del inventario."), ("📤", "Entregas y Etiquetas", "Escanea y entrega producto terminado a tus clientes sin errores de conteo."), ("💵", "Facturación y Cobranza", "Genera facturas automáticas, calcula 40 días de crédito y marca como pagadas.")]
-for i, (icon, title, desc) in enumerate(features):
-    with [col_f1, col_f2, col_f3, col_f4][i]:
-        st.markdown(f"<div style='background: white; padding: 20px; border-radius: 12px; border: 1px solid #E2E8F0; height: 100%;'><h2 style='margin-top: 0;'>{icon}</h2><h4>{title}</h4><p style='color: #64748B; font-size: 14px;'>{desc}</p></div>", unsafe_allow_html=True)
+# ─── GALERÍA DE PANTALLAS (MOCKUPS) ───
+st.header("Así se ve tu taller con nosotros")
+st.write("Interfaz intuitiva, diseñada para que tus operadores la usen sin necesidad de capacitación.")
+st.write("")
 
-st.markdown("<br><br>", unsafe_allow_html=True)
+col_m1, col_m2, col_m3 = st.columns(3)
 
-# --- PRECIOS ---
-st.markdown("<h2 style='text-align: center; color: #0F172A;'>Planes y Precios</h2>", unsafe_allow_html=True)
-st.markdown("<p style='text-align: center; color: #64748B; margin-bottom: 40px;'>Elige el plan que se adapte al tamaño de tu taller.</p>", unsafe_allow_html=True)
+with col_m1:
+    st.markdown('<div class="mockup-box"><h3 style="color:#64748B !important;">📊 Dashboard</h3></div>', unsafe_allow_html=True)
+    st.caption("Visualiza tus ingresos y KPIs en tiempo real.")
 
-col_precio1, col_precio2, col_precio3 = st.columns(3)
-with col_precio1: st.markdown("<div class='price-card'><h3>Básico</h3><div class='price'>$399 <span style='font-size:16px; color:#64748B;'>/mes</span></div><ul><li>✅ 1 usuario (Dueño)</li><li>✅ Inventario y Ensamble</li><li>✅ 500 etiquetas al mes</li><li>✅ Soporte por correo</li></ul><br><a href='http://localhost:8501' style='display:block; background:#2563EB; color:white; padding:12px; border-radius:8px; text-decoration:none; font-weight:bold;'>Comenzar</a></div>", unsafe_allow_html=True)
-with col_precio2: st.markdown("<div class='price-card' style='border: 2px solid #2563EB; transform: scale(1.05);'><div style='background: #2563EB; color: white; padding: 5px; border-radius: 20px; font-size: 12px; margin-bottom: 10px; font-weight: bold;'>RECOMENDADO</div><h3>Pro</h3><div class='price'>$799 <span style='font-size:16px; color:#64748B;'>/mes</span></div><ul><li>✅ 5 usuarios (Dueño + Almacén)</li><li>✅ Todo lo del plan Básico</li><li>✅ 5,000 etiquetas al mes</li><li>✅ Dashboard con gráficas</li></ul><br><a href='http://localhost:8501' style='display:block; background:#2563EB; color:white; padding:12px; border-radius:8px; text-decoration:none; font-weight:bold;'>Comenzar</a></div>", unsafe_allow_html=True)
-with col_precio3: st.markdown("<div class='price-card'><h3>Business</h3><div class='price'>$1,499 <span style='font-size:16px; color:#64748B;'>/mes</span></div><ul><li>✅ Usuarios ilimitados</li><li>✅ Todo lo del plan Pro</li><li>✅ Facturación CFDI</li><li>✅ Soporte prioritario</li></ul><br><a href='http://localhost:8501' style='display:block; background:#2563EB; color:white; padding:12px; border-radius:8px; text-decoration:none; font-weight:bold;'>Comenzar</a></div>", unsafe_allow_html=True)
+with col_m2:
+    st.markdown('<div class="mockup-box"><h3 style="color:#64748B !important;">📋 Órdenes de Trabajo</h3></div>', unsafe_allow_html=True)
+    st.caption("Arrastra y suelta tus proyectos en el tablero Kanban.")
 
-# --- FOOTER ---
-st.markdown("<div style='text-align: center; color: #64748B; padding: 40px 0; border-top: 1px solid #E2E8F0; margin-top: 50px;'><p><strong>Taller SaaS</strong> © 2026. Hecho en México para talleres de submaquila.</p><p style='font-size: 12px;'>Términos y Condiciones · Aviso de Privacidad · Contacto: hola@tallersaas.com</p></div>", unsafe_allow_html=True)
+with col_m3:
+    st.markdown('<div class="mockup-box"><h3 style="color:#64748B !important;">📦 Inventario</h3></div>', unsafe_allow_html=True)
+    st.caption("Control exacto de materia prima y productos terminados.")
+
+st.write("---")
+
+# ─── SECCIÓN DE IA ───
+st.markdown("""
+<div class="ia-box">
+    <h2>🤖 Conoce a tu Nuevo Asistente con Inteligencia Artificial</h2>
+    <p>No solo es un software, es un trabajador más. Nuestra IA te ayuda a:</p>
+    <ul style="text-align: left; display: inline-block; margin-top: 20px; font-size: 16px;">
+        <li>💬 <strong>Cotizar más rápido:</strong> "Calcula el costo de 50 piezas de acero de 1 pulgada".</li>
+        <li>🎙️ <strong>Consultar por voz:</strong> "¿Cuánto inventario me queda de electrodo 6013?".</li>
+        <li>📈 <strong>Analizar tu negocio:</strong> "¿Cuál fue mi producto más rentable el mes pasado?".</li>
+    </ul>
+</div>
+""", unsafe_allow_html=True)
+
+st.write("---")
+
+# ─── PLANES ───
+st.header("Planes diseñados para crecer contigo")
+col_basico, col_inter, col_business = st.columns(3)
+
+with col_basico:
+    st.markdown("""
+    <div class="price-card">
+        <h2>Básico</h2>
+        <h1>$300<span style="font-size:16px; color:#64748B;">/mes</span></h1>
+        <p>Para talleres que inician su digitalización.</p>
+        <hr>
+        <p style="text-align: left;">✔️ 1 Usuario</p>
+        <p style="text-align: left;">✔️ Recepción de Material</p>
+        <p style="text-align: left;">✔️ Inventario Básico</p>
+        <p style="text-align: left;">✔️ Órdenes de Trabajo simples</p>
+    </div>
+    """, unsafe_allow_html=True)
+    st.button("Elegir Básico", key="btn_basico")
+
+with col_inter:
+    st.markdown("""
+    <div class="price-card popular">
+        <h2>Intermedio 🚀</h2>
+        <h1>$600<span style="font-size:16px; color:#64748B;">/mes</span></h1>
+        <p>El más elegido por talleres en crecimiento.</p>
+        <hr>
+        <p style="text-align: left;">✔️ Hasta 3 Usuarios</p>
+        <p style="text-align: left;">✔️ Todo lo del Básico</p>
+        <p style="text-align: left;">✔️ <strong>Consumo de material por OT</strong></p>
+        <p style="text-align: left;">✔️ Cobranza y Remisiones</p>
+    </div>
+    """, unsafe_allow_html=True)
+    st.button("Elegir Intermedio", key="btn_inter")
+
+with col_business:
+    st.markdown("""
+    <div class="price-card">
+        <h2>Business</h2>
+        <h1>$1000<span style="font-size:16px; color:#64748B;">/mes</span></h1>
+        <p>Control absoluto de tu operación industrial.</p>
+        <hr>
+        <p style="text-align: left;">✔️ Usuarios Ilimitados</p>
+        <p style="text-align: left;">✔️ Todo lo del Intermedio</p>
+        <p style="text-align: left;">✔️ <strong>Asistente de IA Integrado</strong></p>
+        <p style="text-align: left;">✔️ Dashboard de Utilidad</p>
+    </div>
+    """, unsafe_allow_html=True)
+    st.button("Elegir Business", key="btn_business")
+
+st.write("---")
+st.markdown("<p style='text-align: center; color: #64748B;'>© 2026 Taller SaaS. Todos los derechos reservados.</p>", unsafe_allow_html=True)

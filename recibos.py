@@ -1,0 +1,57 @@
+# recibos.py
+import streamlit as st
+from datetime import datetime
+from utils import get_db
+
+def mostrar(mi_taller, lista_productos_mp):
+    st.subheader("Entrada de Materia Prima")
+    metodo_escaneo = st.radio("Elige el método de entrada:", ["⌨️ Manual / Lector USB", "📷 Usar Cámara"], horizontal=True)
+    
+    col1, col2 = st.columns(2)
+    
+    if metodo_escaneo == "⌨️ Manual / Lector USB":
+        with col1:
+            st.markdown("### Recepción Manual")
+            with st.form("form_manual", clear_on_submit=True):
+                prod_m = st.selectbox("Producto (Materia Prima)", lista_productos_mp)
+                lote_m = st.text_input("Lote Interno (Ej. AñoMesDia)")
+                batch_m = st.text_input("Batch Proveedor (Ej. B-2026-031)")
+                cant_m = st.number_input("Cantidad", min_value=1, value=100)
+                guardar_manual = st.form_submit_button("💾 Guardar", type="primary")
+            
+            if guardar_manual and lote_m and batch_m:
+                conn = get_db()
+                cursor = conn.cursor()
+                cursor.execute(
+                    "INSERT INTO recepciones (tenant_id, producto, lote, batch_proveedor, cantidad, fecha) VALUES (%s, %s, %s, %s, %s, %s)", 
+                    (mi_taller, prod_m, lote_m, batch_m, cant_m, datetime.now().isoformat())
+                )
+                conn.commit()
+                cursor.close()
+                conn.close()
+                st.success("✅ Guardado")
+                st.balloons()
+                
+        with col2:
+            st.markdown("### Escanear Código")
+            codigo = st.text_input("Escanea aquí", placeholder="GC|MP|H-200|L-001|B-2026-031|500", label_visibility="collapsed")
+            if codigo:
+                partes = codigo.split("|")
+                if len(partes) == 6 and partes[0] == "GC":
+                    producto, lote, batch = partes[2], partes[3], partes[4]
+                    cantidad = int(partes[5]) if partes[5].isdigit() else 0
+                    st.success(f"✅ {producto} | Lote: {lote} | Batch: {batch} | {cantidad} pzas")
+                    if st.button("💾 Confirmar Entrada", type="primary"):
+                        conn = get_db()
+                        cursor = conn.cursor()
+                        cursor.execute(
+                            "INSERT INTO recepciones (tenant_id, producto, lote, batch_proveedor, cantidad, fecha) VALUES (%s, %s, %s, %s, %s, %s)", 
+                            (mi_taller, producto, lote, batch, cantidad, datetime.now().isoformat())
+                        )
+                        conn.commit()
+                        cursor.close()
+                        conn.close()
+                        st.success("✅ Guardado")
+                        st.balloons()
+                else:
+                    st.error("❌ Formato no válido")
