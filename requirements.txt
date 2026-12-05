@@ -1,0 +1,9 @@
+streamlit
+psycopg2-binary
+reportlab
+python-barcode
+pillow
+streamlit-authenticator
+pyyaml
+plotly
+pandas
