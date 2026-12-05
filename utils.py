@@ -9,7 +9,8 @@ from barcode.writer import ImageWriter
 from datetime import datetime
 
 # Tu URL de conexión a Supabase
-DATABASE_URL = "postgresql://postgres:Goncar020571@db.werfcoacqzyxdrjzwhng.supabase.co:5432/postgres"
+import streamlit as st
+DATABASE_URL = st.secrets["DATABASE_URL"]
 
 def get_db():
     # Conexión a PostgreSQL en la nube
