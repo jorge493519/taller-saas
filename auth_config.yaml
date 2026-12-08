@@ -1,0 +1,6 @@
+credentials:
+  usernames: {}
+cookie:
+  expiry_days: 30
+  key: "goncar_super_secreto_2026"
+  name: "goncar_cookie"
