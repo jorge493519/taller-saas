@@ -8,9 +8,8 @@ from barcode import Code128
 from barcode.writer import ImageWriter
 from datetime import datetime
 
-# Tu URL de conexión a Supabase
-import streamlit as st
-DATABASE_URL = st.secrets["DATABASE_URL"]
+# URL DIRECTA A SUPABASE (Transaction Pooler - Puerto 6543)
+DATABASE_URL = "postgresql://postgres.werfcoacqzyxdrjzwhng:Goncar020571@aws-0-us-east-2.pooler.supabase.com:6543/postgres"
 
 def get_db():
     # Conexión a PostgreSQL en la nube
