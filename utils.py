@@ -14,7 +14,7 @@ import streamlit as st
 DATABASE_URL = st.secrets["DATABASE_URL"]
 def get_db():
     # Conexión a PostgreSQL en la nube
-    conn = psycopg2.connect(DATABASE_URL)
+    conn = psycopg2.connect(DATABASE_URL, sslmode='require')
     return conn
 
 def generar_pdf_etiqueta_pt(producto, lote, b_batch, c_batch, b_nombre, c_nombre, cantidad, cliente):
