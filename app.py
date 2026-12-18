@@ -15,6 +15,7 @@ import dashboard
 import facturacion
 import historial
 import admin
+import ordenes
 
 st.set_page_config(page_title="Taller SaaS", page_icon="🏭", layout="wide")
 
@@ -196,13 +197,13 @@ else:
         # Definimos las pestañas según el rol
         if mi_rol == "admin":
             tabs = dict(zip(
-                ["dashboard","recibir","ensamble","entregar","inventario","facturacion","historial","empleados","catalogos","correcciones"],
-                st.tabs(["🏠 Dashboard","📥 Recibir","🛠️ Ensamble","📤 Entregar","📦 Inventario","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos","🛠️ Correcciones"])
+                ["dashboard","recibir","ordenes","ensamble","entregar","inventario","facturacion","historial","empleados","catalogos","correcciones"],
+                st.tabs(["🏠 Dashboard","📥 Recibir","🧾 Órdenes","🛠️ Ensamble","📤 Entregar","📦 Inventario","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos","🛠️ Correcciones"])
             ))
         elif mi_rol == "almacen":
             tabs = dict(zip(
-                ["recibir","ensamble","entregar","inventario","historial"],
-                st.tabs(["📥 Recibir","🛠️ Ensamble","📤 Entregar","📦 Inventario","📊 Historial"])
+                ["recibir","ordenes","ensamble","entregar","inventario","historial"],
+                st.tabs(["📥 Recibir","🧾 Órdenes","🛠️ Ensamble","📤 Entregar","📦 Inventario","📊 Historial"])
             ))
         elif mi_rol in ["contador", "calidad"]:
             tabs = dict(zip(
@@ -211,12 +212,14 @@ else:
             ))
 
         # ─── RENDERIZADO DE MÓDULOS ───
-        
         if "dashboard" in tabs:
             with tabs["dashboard"]: dashboard.mostrar(mi_taller)
                 
         if "recibir" in tabs:
             with tabs["recibir"]: recibos.mostrar(mi_taller, lista_productos_mp)
+
+        if "ordenes" in tabs:
+            with tabs["ordenes"]: ordenes.render(mi_taller, lista_productos_mp, lista_clientes)
                 
         if "ensamble" in tabs:
             with tabs["ensamble"]: ensamble.mostrar(mi_taller, lista_clientes)
