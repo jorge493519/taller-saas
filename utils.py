@@ -12,9 +12,29 @@ import streamlit as st
 
 # Leer la URL desde los Secrets de Streamlit
 DATABASE_URL = st.secrets["DATABASE_URL"]
+
+@st.cache_resource
+def _crear_conexion():
+    """Crea una conexión PostgreSQL (cacheada)."""
+    return psycopg2.connect(DATABASE_URL, sslmode='require')
+
 def get_db():
-    # Conexión a PostgreSQL en la nube
-    conn = psycopg2.connect(DATABASE_URL, sslmode='require')
+    """Devuelve la conexión cacheada. Si se cerró, reconecta."""
+    conn = _crear_conexion()
+    try:
+        if conn.closed != 0:
+            _crear_conexion.clear()
+            conn = _crear_conexion()
+        else:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+    except Exception:
+        try:
+            conn.close()
+        except Exception:
+            pass
+        _crear_conexion.clear()
+        conn = _crear_conexion()
     return conn
 
 def generar_pdf_etiqueta_pt(producto, lote, b_batch, c_batch, b_nombre, c_nombre, cantidad, cliente):
@@ -70,3 +90,74 @@ def generar_pdf_resumen_factura(cliente, producto, lote, batch, cantidad, precio
     c.drawString(100, 580, f"Precio Unitario: ${precio_unitario:,.2f}")
     c.setFont("Helvetica-Bold", 14); c.drawString(100, 540, f"TOTAL A FACTURAR: ${total:,.2f}")
     c.save(); buffer.seek(0); return buffer
+
+def generar_pdf_orden_trabajo(orden_data, nombre_taller):
+    """
+    Genera la Hoja de Orden de Trabajo en PDF para el operario.
+    orden_data: dict con todos los campos de la orden.
+    """
+    buffer = io.BytesIO()
+    c = canvas.Canvas(buffer, pagesize=letter)
+    width, height = letter
+
+    # Encabezado
+    c.setFont("Helvetica-Bold", 18)
+    c.drawString(50, height - 60, "ORDEN DE TRABAJO")
+    c.setFont("Helvetica", 10)
+    c.drawString(50, height - 80, f"Taller: {nombre_taller}")
+    c.drawString(50, height - 95, f"Folio: {orden_data.get('numero_orden', '')}")
+    fecha = str(orden_data.get('fecha_creacion', ''))[:10]
+    c.drawString(350, height - 95, f"Fecha: {fecha}")
+
+    c.line(50, height - 110, width - 50, height - 110)
+
+    # Datos del producto
+    y = height - 140
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(50, y, "DATOS DEL PRODUCTO"); y -= 20
+    c.setFont("Helvetica", 11)
+    c.drawString(50, y, f"Producto: {orden_data.get('producto', '')}"); y -= 18
+    c.drawString(50, y, f"Cantidad: {orden_data.get('cantidad', '')} pzas"); y -= 18
+    c.drawString(50, y, f"Tipo de operacion: {orden_data.get('tipo_operacion', '')}"); y -= 18
+    req = "Si" if orden_data.get('requiere_ensamble') else "No"
+    c.drawString(50, y, f"Requiere ensamble: {req}"); y -= 30
+
+    # Asignacion
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(50, y, "ASIGNACION"); y -= 20
+    c.setFont("Helvetica", 11)
+    c.drawString(50, y, f"Operario: {orden_data.get('operario') or '________'}"); y -= 18
+    c.drawString(50, y, f"Maquina: {orden_data.get('maquina') or '________'}"); y -= 18
+    c.drawString(50, y, f"Horas estimadas: {orden_data.get('horas_estimadas') or '____'} hrs"); y -= 18
+    inicio = orden_data.get('hora_inicio')
+    fin_est = orden_data.get('hora_fin_estimada')
+    inicio_str = inicio.strftime("%H:%M") if inicio else "________"
+    fin_str = fin_est.strftime("%H:%M") if fin_est else "________"
+    c.drawString(50, y, f"Hora de inicio: {inicio_str}"); y -= 18
+    c.drawString(50, y, f"Hora fin estimada: {fin_str}"); y -= 30
+
+    # Ubicaciones
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(50, y, "UBICACION DE INSUMOS"); y -= 20
+    c.setFont("Helvetica", 11)
+    c.drawString(50, y, f"Material: {orden_data.get('ubicacion_material') or '________'}"); y -= 18
+    c.drawString(50, y, f"Consumibles: {orden_data.get('ubicacion_consumibles') or '________'}"); y -= 30
+
+    # Notas
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(50, y, "NOTAS:"); y -= 20
+    c.setFont("Helvetica", 10)
+    c.drawString(50, y, "____________________________________________________________"); y -= 18
+    c.drawString(50, y, "____________________________________________________________"); y -= 40
+
+    # Firmas
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(50, y, "RECIBIO (Operario)"); c.drawString(320, y, "ENTREGO (Supervisor)"); y -= 20
+    c.setFont("Helvetica", 11)
+    c.drawString(50, y, "Nombre: ____________________"); c.drawString(320, y, "Nombre: ____________________"); y -= 25
+    c.drawString(50, y, "Firma: _____________________"); c.drawString(320, y, "Firma: _____________________"); y -= 25
+    c.drawString(50, y, "Fecha: _____________________"); c.drawString(320, y, "Fecha: _____________________")
+
+    c.save()
+    buffer.seek(0)
+    return buffer

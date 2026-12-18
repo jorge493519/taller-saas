@@ -1,7 +1,7 @@
 # ordenes.py
 import streamlit as st
 from datetime import datetime, timedelta
-from utils import get_db
+from utils import get_db, generar_pdf_orden_trabajo
 
 def crear_orden(taller, producto, lote, batch, cantidad, tipo_operacion, requiere_ensamble,
                 operario, maquina, horas_estimadas, ubicacion_material, ubicacion_consumibles):
@@ -42,11 +42,7 @@ def iniciar_orden(orden_id):
 def terminar_orden(orden_id):
     conn = get_db()
     with conn.cursor() as cur:
-        cur.execute("""
-            UPDATE ordenes_trabajo
-            SET estatus = 'Terminado'
-            WHERE id = %s
-        """, (orden_id,))
+        cur.execute("UPDATE ordenes_trabajo SET estatus = 'Terminado' WHERE id = %s", (orden_id,))
         conn.commit()
 
 def listar_ordenes(taller, estatus=None):
@@ -54,16 +50,20 @@ def listar_ordenes(taller, estatus=None):
     with conn.cursor() as cur:
         if estatus:
             cur.execute("""
-                SELECT id, numero_orden, producto, cantidad, operario_asignado,
-                       maquina_asignada, hora_inicio_real, hora_fin_estimada, estatus
+                SELECT id, numero_orden, producto, lote, batch_proveedor, cantidad,
+                       tipo_operacion, requiere_ensamble, operario_asignado, maquina_asignada,
+                       hora_inicio_real, horas_estimadas, hora_fin_estimada, estatus,
+                       ubicacion_material, ubicacion_consumibles, creado_en
                 FROM ordenes_trabajo
                 WHERE tenant_id = %s AND estatus = %s
                 ORDER BY creado_en DESC
             """, (taller, estatus))
         else:
             cur.execute("""
-                SELECT id, numero_orden, producto, cantidad, operario_asignado,
-                       maquina_asignada, hora_inicio_real, hora_fin_estimada, estatus
+                SELECT id, numero_orden, producto, lote, batch_proveedor, cantidad,
+                       tipo_operacion, requiere_ensamble, operario_asignado, maquina_asignada,
+                       hora_inicio_real, horas_estimadas, hora_fin_estimada, estatus,
+                       ubicacion_material, ubicacion_consumibles, creado_en
                 FROM ordenes_trabajo
                 WHERE tenant_id = %s
                 ORDER BY creado_en DESC
@@ -105,7 +105,9 @@ def render(taller, lista_productos_mp, lista_clientes):
             st.info("No hay órdenes registradas.")
         else:
             for o in ordenes:
-                oid, numero, prod, cant, operario, maquina, inicio, fin_est, estatus = o
+                (oid, numero, prod, lote, batch, cant, tipo_op, req_ens, operario, maquina,
+                 inicio, horas_est, fin_est, estatus, ubi_mat, ubi_cons, creado) = o
+
                 if estatus == "Terminado":
                     semaforo = "⚪ Terminado"
                 elif inicio is None:
@@ -118,25 +120,58 @@ def render(taller, lista_productos_mp, lista_clientes):
                         semaforo = "🟡 Por vencer"
                     else:
                         semaforo = "🟢 En tiempo"
+
                 st.markdown(f"**{numero}** - {prod} ({cant} pzas) | {operario or 'Sin operario'} | {maquina or 'Sin máquina'} | {semaforo}")
-                if estatus == "Pendiente":
-                    if st.button(f"▶️ Iniciar {numero}", key=f"ini_{oid}"):
-                        iniciar_orden(oid)
-                        st.success(f"Orden {numero} iniciada.")
-                        st.rerun()
-                if estatus == "En proceso":
-                    if st.button(f"✅ Terminar {numero}", key=f"fin_{oid}"):
-                        terminar_orden(oid)
-                        st.success(f"Orden {numero} terminada.")
-                        st.rerun()
+
+                col1, col2, col3 = st.columns(3)
+                with col1:
+                    if estatus == "Pendiente":
+                        if st.button(f"▶️ Iniciar {numero}", key=f"ini_{oid}"):
+                            iniciar_orden(oid)
+                            st.success(f"Orden {numero} iniciada.")
+                            st.rerun()
+                with col2:
+                    if estatus == "En proceso":
+                        if st.button(f"✅ Terminar {numero}", key=f"fin_{oid}"):
+                            terminar_orden(oid)
+                            st.success(f"Orden {numero} terminada.")
+                            st.rerun()
+                with col3:
+                    if st.button(f"🖨️ Hoja PDF", key=f"pdf_{oid}"):
+                        orden_data = {
+                            "numero_orden": numero,
+                            "producto": prod,
+                            "cantidad": cant,
+                            "tipo_operacion": tipo_op,
+                            "requiere_ensamble": req_ens,
+                            "operario": operario,
+                            "maquina": maquina,
+                            "horas_estimadas": horas_est,
+                            "hora_inicio": inicio,
+                            "hora_fin_estimada": fin_est,
+                            "ubicacion_material": ubi_mat,
+                            "ubicacion_consumibles": ubi_cons,
+                            "fecha_creacion": str(creado),
+                        }
+                        pdf = generar_pdf_orden_trabajo(orden_data, taller)
+                        st.download_button(
+                            "📄 Descargar PDF",
+                            pdf,
+                            f"OT_{numero}.pdf",
+                            "application/pdf",
+                            key=f"dl_{oid}"
+                        )
 
     with tab_historial:
         st.markdown("### 📜 Historial de órdenes")
         ordenes = listar_ordenes(taller)
         if ordenes:
             st.dataframe(
-                [{"Orden": o[1], "Producto": o[2], "Cantidad": o[3], "Operario": o[4],
-                  "Máquina": o[5], "Inicio": o[6], "Fin estimado": o[7], "Estatus": o[8]} for o in ordenes],
+                [{
+                    "Orden": o[1], "Producto": o[2], "Cantidad": o[5],
+                    "Tipo": o[6], "Operario": o[8], "Máquina": o[9],
+                    "Inicio": o[10], "Fin estimado": o[12], "Estatus": o[13]
+                } for o in ordenes],
                 use_container_width=True
             )
         else:
