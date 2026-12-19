@@ -71,11 +71,11 @@ def mostrar(mi_taller, lista_clientes):
         if not folio_real:
             st.error("❌ Por favor, escribe el folio real de la factura.")
         else:
-            prod_ent = producto_seleccionado.split(" (")[0]
+            # CORRECCIÓN: usar rsplit para no perder "(Para ...)"
+            prod_ent = producto_seleccionado.rsplit(" (Lote:", 1)[0]
             lote_ent = re.search(r"Lote: (.*?) \|", producto_seleccionado).group(1)
             batch_ent = re.search(r"Batch: (.*?)\)", producto_seleccionado).group(1)
             
-            # CORRECCIÓN: filtrar por producto Y lote
             cursor.execute("SELECT SUM(cantidad) FROM recepciones WHERE tenant_id = %s AND producto = %s AND lote = %s", (mi_taller, prod_ent, lote_ent))
             stock_actual = cursor.fetchone()[0] or 0
             
