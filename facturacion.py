@@ -43,3 +43,26 @@ def mostrar(mi_taller):
                 conn.commit()
                 cursor.close()
                 st.success("✅ Factura actualizada."); st.rerun()
+
+    st.divider()
+    st.markdown("### Detalle de facturas")
+    if facturas:
+        opciones_det = [(f[0], f[1] or str(f[0]), f[2]) for f in facturas]
+        labels_det = [f"Folio {folio} - {cli}" for _, folio, cli in opciones_det]
+        sel_det = st.selectbox("Selecciona una factura para ver su detalle", labels_det, key="sel_detalle")
+        id_det = opciones_det[labels_det.index(sel_det)][0]
+        cursor = conn.cursor()
+        cursor.execute("SELECT concepto, cantidad, precio_unitario, subtotal FROM detalle_facturas WHERE tenant_id = %s AND factura_id = %s ORDER BY id", (mi_taller, id_det))
+        lineas = cursor.fetchall()
+        cursor.close()
+        if lineas:
+            st.dataframe(
+                [{"Concepto": l[0], "Cantidad": l[1], "Precio Unitario": f"${l[2]:,.2f}", "Subtotal": f"${l[3]:,.2f}"} for l in lineas],
+                use_container_width=True, hide_index=True
+            )
+            total_det = sum(l[3] for l in lineas)
+            st.markdown(f"**Total: ${total_det:,.2f}**")
+        else:
+            st.info("Esta factura no tiene detalle de ventas.")
+    else:
+        st.info("No hay facturas registradas.")
