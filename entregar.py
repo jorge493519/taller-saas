@@ -23,47 +23,49 @@ def mostrar(mi_taller, lista_clientes):
     
     opciones_pt = [f"{p[0]} (Lote: {p[1]} | Batch: {p[2]}) - Disp: {p[3]} pzas" for p in lotes_pt]
     
-    # Estado del detalle
+    # Inicializar detalle en session_state
     if "detalle_lineas" not in st.session_state:
         st.session_state["detalle_lineas"] = []
     
+    # ─── SECCIÓN DE DETALLE (FUERA DEL FORM) ───
+    st.markdown("### Detalle de la venta (opcional)")
+    col_c, col_cant, col_pu, col_add = st.columns([3, 1, 1, 1])
+    with col_c: 
+        concepto = st.text_input("Concepto", key="det_concepto")
+    with col_cant: 
+        cant_linea = st.number_input("Cantidad", min_value=1, value=1, key="det_cant")
+    with col_pu: 
+        pu_linea = st.number_input("Precio unitario", min_value=0.0, value=0.0, step=1.0, key="det_pu")
+    with col_add:
+        st.markdown("<br>", unsafe_allow_html=True)
+        if st.button("➕ Agregar línea", key="btn_add_linea"):
+            if concepto:
+                st.session_state["detalle_lineas"].append({
+                    "concepto": concepto,
+                    "cantidad": cant_linea,
+                    "precio_unitario": pu_linea,
+                    "subtotal": cant_linea * pu_linea
+                })
+                st.rerun()
+    
+    if st.session_state["detalle_lineas"]:
+        st.dataframe(st.session_state["detalle_lineas"], use_container_width=True)
+        total_detalle = sum(l["subtotal"] for l in st.session_state["detalle_lineas"])
+        st.markdown(f"**Total del detalle: ${total_detalle:,.2f}**")
+        if st.button("🗑️ Limpiar detalle", key="btn_clear_detalle"):
+            st.session_state["detalle_lineas"] = []
+            st.rerun()
+    
+    st.divider()
+    
+    # ─── FORMULARIO DE ENTREGA ───
     with st.form("form_entregar"):
         producto_seleccionado = st.selectbox("Selecciona el producto a entregar", opciones_pt)
         cliente_entrega = st.selectbox("Cliente que recibe", lista_clientes)
         cant_ent = st.number_input("Cantidad a entregar", min_value=1, value=1)
         folio_real = st.text_input("Folio de Factura Real (Ej. 1218)", placeholder="Escribe tu folio real")
         
-        st.markdown("### Detalle de la venta (opcional)")
-        col_c, col_cant, col_pu = st.columns([3, 1, 1])
-        with col_c: concepto = st.text_input("Concepto", key="det_concepto")
-        with col_cant: cant_linea = st.number_input("Cantidad", min_value=1, value=1, key="det_cant")
-        with col_pu: pu_linea = st.number_input("Precio unitario", min_value=0.0, value=0.0, step=1.0, key="det_pu")
-        
-        col_add, col_clear = st.columns(2)
-        with col_add:
-            agregar_linea = st.form_submit_button("➕ Agregar línea")
-        with col_clear:
-            limpiar_detalle = st.form_submit_button("🗑️ Limpiar detalle")
-        
         buscar = st.form_submit_button("🔍 Verificar y Entregar", type="primary")
-
-    # Procesar agregar línea (fuera del form, pero usando las variables del form)
-    if agregar_linea and concepto:
-        st.session_state["detalle_lineas"].append({
-            "concepto": concepto, "cantidad": cant_linea, "precio_unitario": pu_linea,
-            "subtotal": cant_linea * pu_linea
-        })
-        st.rerun()
-    
-    if limpiar_detalle:
-        st.session_state["detalle_lineas"] = []
-        st.rerun()
-
-    if st.session_state["detalle_lineas"]:
-        st.dataframe(st.session_state["detalle_lineas"], use_container_width=True)
-        total_detalle = sum(l["subtotal"] for l in st.session_state["detalle_lineas"])
-        st.markdown(f"**Total del detalle: ${total_detalle:,.2f}**")
-        st.divider()
 
     if buscar and producto_seleccionado:
         if not folio_real:
@@ -73,7 +75,8 @@ def mostrar(mi_taller, lista_clientes):
             lote_ent = re.search(r"Lote: (.*?) \|", producto_seleccionado).group(1)
             batch_ent = re.search(r"Batch: (.*?)\)", producto_seleccionado).group(1)
             
-            cursor.execute("SELECT SUM(cantidad) FROM recepciones WHERE tenant_id = %s AND lote = %s", (mi_taller, lote_ent))
+            # CORRECCIÓN: filtrar por producto Y lote
+            cursor.execute("SELECT SUM(cantidad) FROM recepciones WHERE tenant_id = %s AND producto = %s AND lote = %s", (mi_taller, prod_ent, lote_ent))
             stock_actual = cursor.fetchone()[0] or 0
             
             if stock_actual < cant_ent:
