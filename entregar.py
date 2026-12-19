@@ -9,54 +9,61 @@ def mostrar(mi_taller, lista_clientes):
     conn = get_db()
     cursor = conn.cursor()
     
-    with st.form("form_entregar"):
-        cursor.execute("""
-            SELECT producto, lote, batch_proveedor, SUM(cantidad) as disponible 
-            FROM recepciones WHERE tenant_id = %s AND producto LIKE '%% + %%' 
-            GROUP BY producto, lote, batch_proveedor HAVING SUM(cantidad) > 0
-        """, (mi_taller,))
-        lotes_pt = cursor.fetchall()
-        
-        if not lotes_pt:
-            st.warning("⚠️ No hay producto terminado en inventario. Primero ve a 'Ensamble'.")
-            producto_seleccionado = None; cant_ent = 1; folio_real = ""; cliente_entrega = ""
-            buscar = st.form_submit_button("🔍 Verificar y Entregar", type="primary")
-        else:
-            opciones_pt = [f"{p[0]} (Lote: {p[1]} | Batch: {p[2]}) - Disp: {p[3]} pzas" for p in lotes_pt]
-            producto_seleccionado = st.selectbox("Selecciona el producto a entregar", opciones_pt)
-            
-            cliente_entrega = st.selectbox("Cliente que recibe", lista_clientes)
-            
-            cant_ent = st.number_input("Cantidad a entregar", min_value=1, value=1)
-            folio_real = st.text_input("Folio de Factura Real (Ej. 1218)", placeholder="Escribe tu folio real")
-            
-            buscar = st.form_submit_button("🔍 Verificar y Entregar", type="primary")
-
-    # Captura de detalle de venta (fuera del form para permitir múltiples líneas)
-    st.markdown("### Detalle de la venta (opcional)")
+    cursor.execute("""
+        SELECT producto, lote, batch_proveedor, SUM(cantidad) as disponible 
+        FROM recepciones WHERE tenant_id = %s AND producto LIKE '%% + %%' 
+        GROUP BY producto, lote, batch_proveedor HAVING SUM(cantidad) > 0
+    """, (mi_taller,))
+    lotes_pt = cursor.fetchall()
+    
+    if not lotes_pt:
+        st.warning("⚠️ No hay producto terminado en inventario. Primero ve a 'Ensamble'.")
+        cursor.close()
+        return
+    
+    opciones_pt = [f"{p[0]} (Lote: {p[1]} | Batch: {p[2]}) - Disp: {p[3]} pzas" for p in lotes_pt]
+    
+    # Estado del detalle
     if "detalle_lineas" not in st.session_state:
         st.session_state["detalle_lineas"] = []
     
-    col_c, col_cant, col_pu, col_add = st.columns([3, 1, 1, 1])
-    with col_c: concepto = st.text_input("Concepto", key="det_concepto")
-    with col_cant: cant_linea = st.number_input("Cantidad", min_value=1, value=1, key="det_cant")
-    with col_pu: pu_linea = st.number_input("Precio unitario", min_value=0.0, value=0.0, step=1.0, key="det_pu")
-    with col_add:
-        if st.button("➕ Agregar línea"):
-            if concepto:
-                st.session_state["detalle_lineas"].append({
-                    "concepto": concepto, "cantidad": cant_linea, "precio_unitario": pu_linea,
-                    "subtotal": cant_linea * pu_linea
-                })
-                st.rerun()
+    with st.form("form_entregar"):
+        producto_seleccionado = st.selectbox("Selecciona el producto a entregar", opciones_pt)
+        cliente_entrega = st.selectbox("Cliente que recibe", lista_clientes)
+        cant_ent = st.number_input("Cantidad a entregar", min_value=1, value=1)
+        folio_real = st.text_input("Folio de Factura Real (Ej. 1218)", placeholder="Escribe tu folio real")
+        
+        st.markdown("### Detalle de la venta (opcional)")
+        col_c, col_cant, col_pu = st.columns([3, 1, 1])
+        with col_c: concepto = st.text_input("Concepto", key="det_concepto")
+        with col_cant: cant_linea = st.number_input("Cantidad", min_value=1, value=1, key="det_cant")
+        with col_pu: pu_linea = st.number_input("Precio unitario", min_value=0.0, value=0.0, step=1.0, key="det_pu")
+        
+        col_add, col_clear = st.columns(2)
+        with col_add:
+            agregar_linea = st.form_submit_button("➕ Agregar línea")
+        with col_clear:
+            limpiar_detalle = st.form_submit_button("🗑️ Limpiar detalle")
+        
+        buscar = st.form_submit_button("🔍 Verificar y Entregar", type="primary")
+
+    # Procesar agregar línea (fuera del form, pero usando las variables del form)
+    if agregar_linea and concepto:
+        st.session_state["detalle_lineas"].append({
+            "concepto": concepto, "cantidad": cant_linea, "precio_unitario": pu_linea,
+            "subtotal": cant_linea * pu_linea
+        })
+        st.rerun()
     
+    if limpiar_detalle:
+        st.session_state["detalle_lineas"] = []
+        st.rerun()
+
     if st.session_state["detalle_lineas"]:
         st.dataframe(st.session_state["detalle_lineas"], use_container_width=True)
         total_detalle = sum(l["subtotal"] for l in st.session_state["detalle_lineas"])
         st.markdown(f"**Total del detalle: ${total_detalle:,.2f}**")
-        if st.button("🗑️ Limpiar detalle"):
-            st.session_state["detalle_lineas"] = []
-            st.rerun()
+        st.divider()
 
     if buscar and producto_seleccionado:
         if not folio_real:
