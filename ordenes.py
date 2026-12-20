@@ -221,6 +221,8 @@ def render(taller, lista_productos_mp, lista_clientes):
             sel = st.selectbox("Selecciona la orden a corregir", labels, key="sel_corr_ot")
             idx = labels.index(sel)
             oid = opciones[idx][0]
+            estatus_actual = opciones[idx][3]
+
             conn = get_db()
             with conn.cursor() as cur:
                 cur.execute("""
@@ -231,29 +233,35 @@ def render(taller, lista_productos_mp, lista_clientes):
                 row = cur.fetchone()
             operario_act, maquina_act, horas_act, ubi_mat_act, ubi_cons_act, notas_act = row or ("", "", 1.0, "", "", "")
 
-            with st.form("form_corr_ot"):
-                col1, col2 = st.columns(2)
-                with col1:
-                    nuevo_operario = st.text_input("Operario asignado", value=operario_act or "")
-                    nueva_maquina = st.text_input("Máquina asignada", value=maquina_act or "")
-                with col2:
-                    nuevas_horas = st.number_input("Horas estimadas", min_value=0.5, value=float(horas_act or 1.0), step=0.5)
-                    nuevas_notas = st.text_area("Notas", value=notas_act or "")
-                nuevo_ubi_mat = st.text_input("Ubicación material", value=ubi_mat_act or "")
-                nuevo_ubi_cons = st.text_input("Ubicación consumibles", value=ubi_cons_act or "")
-                guardar = st.form_submit_button("💾 Guardar cambios", type="primary")
-                if guardar:
-                    actualizar_orden(oid, nuevo_operario, nueva_maquina, nuevas_horas, nuevo_ubi_mat, nuevo_ubi_cons, nuevas_notas)
-                    st.success(f"✅ Orden actualizada.")
-                    st.rerun()
+            if estatus_actual == "Cancelada":
+                st.warning("🚫 Esta orden está CANCELADA. No se puede editar ni reactivar.")
+                st.info("Si necesitas una orden nueva, créala en la pestaña **'➕ Crear orden'**.")
+                st.markdown(f"**Notas actuales:** {notas_act or '(sin notas)'}")
+            else:
+                with st.form("form_corr_ot"):
+                    col1, col2 = st.columns(2)
+                    with col1:
+                        nuevo_operario = st.text_input("Operario asignado", value=operario_act or "")
+                        nueva_maquina = st.text_input("Máquina asignada", value=maquina_act or "")
+                    with col2:
+                        nuevas_horas = st.number_input("Horas estimadas", min_value=0.5, value=float(horas_act or 1.0), step=0.5)
+                        nuevas_notas = st.text_area("Notas", value=notas_act or "")
+                    nuevo_ubi_mat = st.text_input("Ubicación material", value=ubi_mat_act or "")
+                    nuevo_ubi_cons = st.text_input("Ubicación consumibles", value=ubi_cons_act or "")
+                    guardar = st.form_submit_button("💾 Guardar cambios", type="primary")
+                    if guardar:
+                        actualizar_orden(oid, nuevo_operario, nueva_maquina, nuevas_horas, nuevo_ubi_mat, nuevo_ubi_cons, nuevas_notas)
+                        st.success(f"✅ Orden actualizada.")
+                        st.rerun()
 
-            st.divider()
-            st.markdown("### 🚫 Cancelar orden")
-            motivo = st.text_input("Motivo de cancelación", key="motivo_cancel")
-            if st.button("🚫 Cancelar orden", key="btn_cancel_ot"):
-                if not motivo:
-                    st.error("Escribe el motivo de cancelación.")
-                else:
-                    cancelar_orden(oid, motivo)
-                    st.success(f"Orden cancelada con motivo: {motivo}")
-                    st.rerun()
+                st.divider()
+                st.markdown("### 🚫 Cancelar orden")
+                st.caption("Si cancelas, la orden queda como histórico. Para una orden nueva, usa '➕ Crear orden'.")
+                motivo = st.text_input("Motivo de cancelación", key="motivo_cancel")
+                if st.button("🚫 Cancelar orden", key="btn_cancel_ot"):
+                    if not motivo:
+                        st.error("Escribe el motivo de cancelación.")
+                    else:
+                        cancelar_orden(oid, motivo)
+                        st.success(f"Orden cancelada con motivo: {motivo}")
+                        st.rerun()
