@@ -4,10 +4,31 @@ from datetime import datetime
 import streamlit_authenticator as stauth
 from utils import get_db
 
+# ─── LÍMITES POR PLAN ───
+LIMITES_PLAN = {
+    "basico": 10,
+    "intermedio": 50,
+    "alto": 999999,
+}
+
 def mostrar_empleados(mi_taller):
     st.subheader("👥 Gestión de Empleados")
     conn = get_db()
-    
+
+    # Leer el plan del tenant (default: basico)
+    cursor = conn.cursor()
+    cursor.execute("SELECT plan FROM usuarios WHERE tenant_id = %s AND role = 'admin' LIMIT 1", (mi_taller,))
+    row_plan = cursor.fetchone()
+    plan_actual = row_plan[0] if row_plan and row_plan[0] else "basico"
+    limite = LIMITES_PLAN.get(plan_actual, 10)
+
+    # Contar usuarios actuales (incluyendo al dueño)
+    cursor.execute("SELECT COUNT(*) FROM usuarios WHERE tenant_id = %s", (mi_taller,))
+    usuarios_actuales = cursor.fetchone()[0]
+    cursor.close()
+
+    st.info(f"📊 Plan actual: **{plan_actual.upper()}** | Usuarios: **{usuarios_actuales}/{limite}**")
+
     def agregar_empleado(username, name, email, password, tenant_id, role):
         hashed_password = stauth.Hasher.hash(password)
         try:
@@ -16,9 +37,9 @@ def mostrar_empleados(mi_taller):
             conn.commit()
             cursor.close()
             return True, "Empleado agregado con éxito."
-        except Exception as e:
+        except Exception:
             conn.rollback()
-            return False, f"Error: El nombre de usuario ya está en uso."
+            return False, "Error: El nombre de usuario ya está en uso."
 
     with st.form("form_empleado", clear_on_submit=True):
         col_emp1, col_emp2 = st.columns(2)
@@ -31,28 +52,36 @@ def mostrar_empleados(mi_taller):
             emp_role = st.selectbox("Rol del empleado", ["almacen", "calidad", "contador"])
         agregar = st.form_submit_button("➕ Agregar Empleado", type="primary")
         if agregar:
-            if emp_user and emp_name and emp_pass:
+            if usuarios_actuales >= limite:
+                st.error(f"❌ Límite del plan {plan_actual.upper()} alcanzado ({limite} usuarios incluyendo al dueño). Actualiza a un plan superior para agregar más empleados.")
+            elif emp_user and emp_name and emp_pass:
                 exito, mensaje = agregar_empleado(emp_user, emp_name, emp_email, emp_pass, mi_taller, emp_role)
-                if exito: st.success(f"✅ {mensaje}")
-                else: st.error(f"❌ {mensaje}")
-            else: st.warning("⚠️ Llena todos los campos obligatorios.")
+                if exito:
+                    st.success(f"✅ {mensaje}")
+                    st.rerun()
+                else:
+                    st.error(f"❌ {mensaje}")
+            else:
+                st.warning("⚠️ Llena todos los campos obligatorios.")
     st.divider()
     st.markdown("### Empleados actuales de tu taller")
     cursor = conn.cursor()
     cursor.execute("SELECT username, name, role FROM usuarios WHERE tenant_id = %s AND role != 'admin'", (mi_taller,))
     empleados = cursor.fetchall()
     cursor.close()
-    
+
     if empleados:
-        for emp in empleados: st.text(f"👤 {emp[1]} ({emp[0]}) - Rol: {emp[2].upper()}")
-    else: st.caption("Aún no has agregado empleados.")
+        for emp in empleados:
+            st.text(f"👤 {emp[1]} ({emp[0]}) - Rol: {emp[2].upper()}")
+    else:
+        st.caption("Aún no has agregado empleados.")
 
 
 def mostrar_catalogos(mi_taller):
     st.subheader("📋 Catálogos del Taller")
     conn = get_db()
     col_cli, col_prod = st.columns(2)
-    
+
     with col_cli:
         st.markdown("### Clientes")
         with st.form("form_cliente", clear_on_submit=True):
@@ -63,25 +92,28 @@ def mostrar_catalogos(mi_taller):
                 cursor.execute("INSERT INTO catalogo_clientes (tenant_id, nombre) VALUES (%s,%s)", (mi_taller, nuevo_cliente))
                 conn.commit()
                 cursor.close()
-                st.success("✅ Cliente agregado."); st.rerun()
-        
+                st.success("✅ Cliente agregado.")
+                st.rerun()
+
         st.markdown("**Clientes actuales:**")
         cursor = conn.cursor()
         cursor.execute("SELECT id, nombre FROM catalogo_clientes WHERE tenant_id = %s", (mi_taller,))
         clientes = cursor.fetchall()
         cursor.close()
-        
+
         if clientes:
             for c in clientes:
                 col_nombre, col_borrar = st.columns([3, 1])
-                with col_nombre: st.text(f"🏢 {c[1]}")
+                with col_nombre:
+                    st.text(f"🏢 {c[1]}")
                 with col_borrar:
                     if st.button("🗑️", key=f"del_cli_{c[0]}"):
                         cursor = conn.cursor()
                         cursor.execute("DELETE FROM catalogo_clientes WHERE id = %s AND tenant_id = %s", (c[0], mi_taller))
                         conn.commit()
                         cursor.close()
-                        st.success(f"✅ Cliente {c[1]} borrado."); st.rerun()
+                        st.success(f"✅ Cliente {c[1]} borrado.")
+                        st.rerun()
 
     with col_prod:
         st.markdown("### Productos (Materia Prima)")
@@ -96,37 +128,40 @@ def mostrar_catalogos(mi_taller):
                 cursor.execute("INSERT INTO catalogo_productos (tenant_id, nombre, tipo) VALUES (%s,%s,%s)", (mi_taller, nombre_completo, tipo_prod))
                 conn.commit()
                 cursor.close()
-                st.success("✅ Producto agregado."); st.rerun()
-        
+                st.success("✅ Producto agregado.")
+                st.rerun()
+
         st.markdown("**Productos actuales:**")
         cursor = conn.cursor()
         cursor.execute("SELECT id, nombre, tipo FROM catalogo_productos WHERE tenant_id = %s", (mi_taller,))
         productos = cursor.fetchall()
         cursor.close()
-        
+
         if productos:
             for p in productos:
                 col_nombre, col_borrar = st.columns([3, 1])
-                with col_nombre: st.text(f"📦 {p[1]} ({p[2]})")
+                with col_nombre:
+                    st.text(f"📦 {p[1]} ({p[2]})")
                 with col_borrar:
                     if st.button("🗑️", key=f"del_prod_{p[0]}"):
                         cursor = conn.cursor()
                         cursor.execute("DELETE FROM catalogo_productos WHERE id = %s AND tenant_id = %s", (p[0], mi_taller))
                         conn.commit()
                         cursor.close()
-                        st.success(f"✅ Producto borrado."); st.rerun()
+                        st.success(f"✅ Producto borrado.")
+                        st.rerun()
 
 
 def mostrar_correcciones(mi_taller):
     st.subheader("🛠️ Correcciones (Borrar movimientos equivocados)")
     st.caption("Si alguien se equivocó, selecciona el ID del movimiento y bórralo. El inventario se ajustará automáticamente.")
     conn = get_db()
-    
+
     cursor = conn.cursor()
     cursor.execute("SELECT id, producto, lote, cantidad, fecha FROM recepciones WHERE tenant_id = %s ORDER BY id DESC LIMIT 15", (mi_taller,))
     filas = cursor.fetchall()
     cursor.close()
-    
+
     if filas:
         for f in filas:
             tipo = "📥 Entrada" if f[3] > 0 else "📤 Salida"
@@ -140,17 +175,18 @@ def mostrar_correcciones(mi_taller):
                     cursor.close()
                     st.success(f"✅ Movimiento ID {f[0]} borrado. El inventario se ajustó.")
                     st.rerun()
-    else: st.info("No hay movimientos registrados.")
+    else:
+        st.info("No hay movimientos registrados.")
 
     st.divider()
     st.subheader("🧾 Correcciones de Facturación")
     st.caption("Borra facturas emitidas por error. Ojo: esto no devuelve el inventario, solo borra el registro de cobro.")
-    
+
     cursor = conn.cursor()
     cursor.execute("SELECT id, folio_real, cliente, monto, estado FROM facturas WHERE tenant_id = %s ORDER BY id DESC LIMIT 10", (mi_taller,))
     facturas_erroneas = cursor.fetchall()
     cursor.close()
-    
+
     if facturas_erroneas:
         for f in facturas_erroneas:
             st.markdown(f"**Factura ID {f[0]}** - Folio: `{f[1] if f[1] else 'S/N'}` | Cliente: {f[2]} | Monto: **${f[3]:,.2f}** | Estado: {f[4]}")
@@ -160,7 +196,7 @@ def mostrar_correcciones(mi_taller):
                     cursor = conn.cursor()
                     cursor.execute("SELECT id, cantidad FROM recepciones WHERE tenant_id = %s AND cantidad < 0 ORDER BY id DESC LIMIT 1", (mi_taller,))
                     mov_salida = cursor.fetchone()
-                    
+
                     if mov_salida:
                         cursor.execute("DELETE FROM recepciones WHERE id = %s", (mov_salida[0],))
                         cursor.execute("DELETE FROM facturas WHERE id = %s AND tenant_id = %s", (f[0], mi_taller))
@@ -172,4 +208,5 @@ def mostrar_correcciones(mi_taller):
                         st.warning("⚠️ No se encontró el movimiento de salida. Borrando solo la factura.")
                     cursor.close()
                     st.rerun()
-    else: st.info("No hay facturas registradas para borrar.")
+    else:
+        st.info("No hay facturas registradas para borrar.")
