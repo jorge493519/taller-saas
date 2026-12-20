@@ -136,7 +136,7 @@ def generar_pdf_resumen_factura(cliente, producto, lote, batch, cantidad, precio
 def generar_pdf_orden_trabajo(orden_data, nombre_taller):
     """
     Genera la Hoja de Orden de Trabajo en PDF para el operario.
-    orden_data: dict con todos los campos de la orden.
+    orden_data: dict con todos los campos de la orden (incluye estatus y notas).
     """
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=letter)
@@ -164,6 +164,15 @@ def generar_pdf_orden_trabajo(orden_data, nombre_taller):
     req = "Si" if orden_data.get('requiere_ensamble') else "No"
     c.drawString(50, y, f"Requiere ensamble: {req}"); y -= 30
 
+    # Estatus
+    estatus = orden_data.get('estatus', 'Pendiente')
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(50, y, f"ESTATUS: {estatus}"); y -= 18
+    if estatus == 'Cancelada':
+        c.setFont("Helvetica-Bold", 12)
+        c.drawString(50, y, "ORDEN CANCELADA"); y -= 18
+    y -= 12
+
     # Asignacion
     c.setFont("Helvetica-Bold", 12)
     c.drawString(50, y, "ASIGNACION"); y -= 20
@@ -189,8 +198,14 @@ def generar_pdf_orden_trabajo(orden_data, nombre_taller):
     c.setFont("Helvetica-Bold", 12)
     c.drawString(50, y, "NOTAS:"); y -= 20
     c.setFont("Helvetica", 10)
-    c.drawString(50, y, "____________________________________________________________"); y -= 18
-    c.drawString(50, y, "____________________________________________________________"); y -= 40
+    notas = orden_data.get('notas') or ''
+    if notas:
+        for i in range(0, len(notas), 80):
+            c.drawString(50, y, notas[i:i+80]); y -= 15
+    else:
+        c.drawString(50, y, "____________________________________________________________"); y -= 18
+        c.drawString(50, y, "____________________________________________________________"); y -= 18
+    y -= 20
 
     # Firmas
     c.setFont("Helvetica-Bold", 12)

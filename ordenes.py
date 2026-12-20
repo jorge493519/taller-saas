@@ -79,7 +79,7 @@ def listar_ordenes(taller, estatus=None):
                 SELECT id, numero_orden, producto, lote, batch_proveedor, cantidad,
                        tipo_operacion, requiere_ensamble, operario_asignado, maquina_asignada,
                        hora_inicio_real, horas_estimadas, hora_fin_estimada, estatus,
-                       ubicacion_material, ubicacion_consumibles, creado_en
+                       ubicacion_material, ubicacion_consumibles, creado_en, notas
                 FROM ordenes_trabajo
                 WHERE tenant_id = %s AND estatus = %s
                 ORDER BY creado_en DESC
@@ -89,7 +89,7 @@ def listar_ordenes(taller, estatus=None):
                 SELECT id, numero_orden, producto, lote, batch_proveedor, cantidad,
                        tipo_operacion, requiere_ensamble, operario_asignado, maquina_asignada,
                        hora_inicio_real, horas_estimadas, hora_fin_estimada, estatus,
-                       ubicacion_material, ubicacion_consumibles, creado_en
+                       ubicacion_material, ubicacion_consumibles, creado_en, notas
                 FROM ordenes_trabajo
                 WHERE tenant_id = %s
                 ORDER BY creado_en DESC
@@ -134,7 +134,7 @@ def render(taller, lista_productos_mp, lista_clientes):
         else:
             for o in ordenes:
                 (oid, numero, prod, lote, batch, cant, tipo_op, req_ens, operario, maquina,
-                 inicio, horas_est, fin_est, estatus, ubi_mat, ubi_cons, creado) = o
+                 inicio, horas_est, fin_est, estatus, ubi_mat, ubi_cons, creado, notas) = o
 
                 if estatus == "Terminado":
                     semaforo = "⚪ Terminado"
@@ -182,6 +182,8 @@ def render(taller, lista_productos_mp, lista_clientes):
                             "ubicacion_material": ubi_mat,
                             "ubicacion_consumibles": ubi_cons,
                             "fecha_creacion": str(creado),
+                            "estatus": estatus,
+                            "notas": notas or "",
                         }
                         pdf = generar_pdf_orden_trabajo(orden_data, taller)
                         st.download_button(
@@ -214,13 +216,11 @@ def render(taller, lista_productos_mp, lista_clientes):
         if not ordenes:
             st.info("No hay órdenes para corregir.")
         else:
-            # Selector de orden
             opciones = [(o[0], o[1], o[2], o[13]) for o in ordenes]
             labels = [f"{o[1]} - {o[2]} ({o[13]})" for o in ordenes]
             sel = st.selectbox("Selecciona la orden a corregir", labels, key="sel_corr_ot")
             idx = labels.index(sel)
             oid = opciones[idx][0]
-            # Traer datos completos de la orden seleccionada
             conn = get_db()
             with conn.cursor() as cur:
                 cur.execute("""
