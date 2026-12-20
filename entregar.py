@@ -103,8 +103,13 @@ def mostrar(mi_taller, lista_clientes):
                 st.success(f"✅ Entrega registrada con Folio {folio_real}: {cant_ent} pzas de {prod_ent}.")
                 st.info(f"💵 Factura generada por **${total_factura:,.2f}**. Estado: En Tránsito.")
                 
-                st.session_state["detalle_lineas"] = []
-                
-                pdf_resumen = generar_pdf_resumen_factura(cliente_entrega, prod_ent, lote_ent, batch_ent, cant_ent, 0, total_factura)
+                # PDF con detalle (ANTES de limpiar el detalle)
+                pdf_resumen = generar_pdf_resumen_factura(
+                    cliente_entrega, prod_ent, lote_ent, batch_ent, cant_ent, 0, total_factura,
+                    lineas_detalle=st.session_state["detalle_lineas"]
+                )
                 st.download_button("📄 Descargar Resumen para Red 2000", pdf_resumen, f"resumen_{lote_ent}.pdf", "application/pdf")
                 st.balloons()
+                
+                # Limpiar detalle DESPUÉS de generar el PDF
+                st.session_state["detalle_lineas"] = []

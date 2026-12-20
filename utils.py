@@ -71,25 +71,67 @@ def generar_pdf_etiqueta_pt(producto, lote, b_batch, c_batch, b_nombre, c_nombre
     
     c.save(); buffer.seek(0); return buffer
 
-def generar_pdf_resumen_factura(cliente, producto, lote, batch, cantidad, precio_unitario, total):
+def generar_pdf_resumen_factura(cliente, producto, lote, batch, cantidad, precio_unitario, total, lineas_detalle=None):
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=letter)
-    c.setFont("Helvetica-Bold", 20); c.drawString(100, 750, "Resumen para Facturación")
+    width, height = letter
+
+    # Encabezado
+    c.setFont("Helvetica-Bold", 20)
+    c.drawString(100, height - 60, "Resumen para Facturación")
     c.setFont("Helvetica", 12)
-    c.drawString(100, 700, f"Cliente: {cliente}")
-    c.drawString(100, 680, f"Fecha de Entrega: {datetime.now().strftime('%d/%m/%Y')}")
-    
+    c.drawString(100, height - 100, f"Cliente: {cliente}")
+    c.drawString(100, height - 120, f"Fecha de Entrega: {datetime.now().strftime('%d/%m/%Y')}")
+
+    # Datos del producto
+    y = height - 160
     texto_prod = f"Producto: {producto}"
-    if len(texto_prod) > 70: c.setFont("Helvetica", 10)
-    c.drawString(100, 660, texto_prod)
+    if len(texto_prod) > 75:
+        c.setFont("Helvetica", 10)
+    else:
+        c.setFont("Helvetica", 12)
+    c.drawString(100, y, texto_prod)
     c.setFont("Helvetica", 12)
-    
-    c.drawString(100, 640, f"Lote Interno (PT): {lote}")
-    c.drawString(100, 620, f"Batch Proveedor: {batch}")
-    c.drawString(100, 600, f"Cantidad: {cantidad} pzas")
-    c.drawString(100, 580, f"Precio Unitario: ${precio_unitario:,.2f}")
-    c.setFont("Helvetica-Bold", 14); c.drawString(100, 540, f"TOTAL A FACTURAR: ${total:,.2f}")
-    c.save(); buffer.seek(0); return buffer
+    y -= 20
+    c.drawString(100, y, f"Lote Interno (PT): {lote}"); y -= 18
+    c.drawString(100, y, f"Batch Proveedor: {batch}"); y -= 18
+    c.drawString(100, y, f"Cantidad: {cantidad} pzas"); y -= 30
+
+    # Detalle de venta
+    if lineas_detalle:
+        c.setFont("Helvetica-Bold", 12)
+        c.drawString(100, y, "DETALLE DE VENTA"); y -= 20
+        c.setFont("Helvetica", 10)
+        c.drawString(100, y, "Concepto")
+        c.drawString(340, y, "Cant.")
+        c.drawString(400, y, "P. Unit.")
+        c.drawString(490, y, "Subtotal")
+        y -= 5
+        c.line(100, y, 540, y)
+        y -= 15
+        c.setFont("Helvetica", 10)
+        for linea in lineas_detalle:
+            concepto = linea["concepto"]
+            cant = linea["cantidad"]
+            pu = linea["precio_unitario"]
+            sub = linea["subtotal"]
+            if len(concepto) > 35:
+                concepto = concepto[:35] + "..."
+            c.drawString(100, y, concepto)
+            c.drawString(345, y, f"{cant}")
+            c.drawString(400, y, f"${pu:,.2f}")
+            c.drawString(490, y, f"${sub:,.2f}")
+            y -= 15
+        c.line(100, y, 540, y)
+        y -= 20
+
+    # Total
+    c.setFont("Helvetica-Bold", 14)
+    c.drawString(100, y, f"TOTAL A FACTURAR: ${total:,.2f}")
+
+    c.save()
+    buffer.seek(0)
+    return buffer
 
 def generar_pdf_orden_trabajo(orden_data, nombre_taller):
     """
