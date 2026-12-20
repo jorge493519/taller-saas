@@ -1,7 +1,8 @@
 import psycopg2
 
 # La URL de conexión a Supabase con tu contraseña
-DATABASE_URL = "postgresql://postgres:Goncar020571@db.werfcoacqzyxdrjzwhng.supabase.co:5432/postgres"
+DATABASE_URL = DATABASE_URL = "postgresql://postgres.werfcoacqzyxdrjzwhng:PMn97VA6thuqj1Vp@aws-0-us-east-2.pooler.supabase.com:5432/postgres"
+
 
 def crear_tablas():
     try:
