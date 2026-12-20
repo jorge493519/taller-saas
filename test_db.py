@@ -3,7 +3,8 @@ import psycopg2
 
 st.write("Probando conexión con pooler...")
 
-url = "postgresql://postgres.werfcoacqzyxdrjzwhng:Goncar020571@aws-0-us-east-2.pooler.supabase.com:5432/postgres"
+url =DATABASE_URL = "postgresql://postgres.werfcoacqzyxdrjzwhng:PMn97VA6thuqj1Vp@aws-0-us-east-2.pooler.supabase.com:5432/postgres"
+ 
 
 try:
     conn = psycopg2.connect(url, sslmode='require')
