@@ -4,9 +4,30 @@ from datetime import datetime
 import streamlit_authenticator as stauth
 from utils import get_db
 
+# ─── LÍMITES POR PLAN ───
+LIMITES_PLAN = {
+    "basico": 10,
+    "intermedio": 50,
+    "alto": 999999,
+}
+
 def mostrar_empleados(mi_taller):
     st.subheader("👥 Gestión de Empleados")
     conn = get_db()
+    
+    # Leer el plan del tenant (default: basico)
+    cursor = conn.cursor()
+    cursor.execute("SELECT plan FROM usuarios WHERE tenant_id = %s AND role = 'admin' LIMIT 1", (mi_taller,))
+    row_plan = cursor.fetchone()
+    plan_actual = row_plan[0] if row_plan and row_plan[0] else "basico"
+    limite = LIMITES_PLAN.get(plan_actual, 10)
+    
+    # Contar usuarios actuales (incluyendo al dueño)
+    cursor.execute("SELECT COUNT(*) FROM usuarios WHERE tenant_id = %s", (mi_taller,))
+    usuarios_actuales = cursor.fetchone()[0]
+    cursor.close()
+    
+    st.info(f"📊 Plan actual: **{plan_actual.upper()}** | Usuarios: **{usuarios_actuales}/{limite}**")
     
     def agregar_empleado(username, name, email, password, tenant_id, role):
         hashed_password = stauth.Hasher.hash(password)
@@ -31,11 +52,17 @@ def mostrar_empleados(mi_taller):
             emp_role = st.selectbox("Rol del empleado", ["almacen", "calidad", "contador"])
         agregar = st.form_submit_button("➕ Agregar Empleado", type="primary")
         if agregar:
-            if emp_user and emp_name and emp_pass:
+            if usuarios_actuales >= limite:
+                st.error(f"❌ Límite del plan {plan_actual.upper()} alcanzado ({limite} usuarios incluyendo al dueño). Actualiza a un plan superior para agregar más empleados.")
+            elif emp_user and emp_name and emp_pass:
                 exito, mensaje = agregar_empleado(emp_user, emp_name, emp_email, emp_pass, mi_taller, emp_role)
-                if exito: st.success(f"✅ {mensaje}")
-                else: st.error(f"❌ {mensaje}")
-            else: st.warning("⚠️ Llena todos los campos obligatorios.")
+                if exito: 
+                    st.success(f"✅ {mensaje}")
+                    st.rerun()
+                else: 
+                    st.error(f"❌ {mensaje}")
+            else: 
+                st.warning("⚠️ Llena todos los campos obligatorios.")
     st.divider()
     st.markdown("### Empleados actuales de tu taller")
     cursor = conn.cursor()

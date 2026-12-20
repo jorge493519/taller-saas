@@ -1,246 +1,202 @@
+# admin.py
 import streamlit as st
-import sqlite3
 from datetime import datetime
-import yaml
-from yaml.loader import SafeLoader
 import streamlit_authenticator as stauth
+from utils import get_db
 
-# Importamos TODOS nuestros módulos
-import utils
-import recibos
-import ensamble
-import inventario
-import entregar
-import dashboard
-import facturacion
-import historial
-import admin
-import ordenes
+# ─── LÍMITES POR PLAN ───
+LIMITES_PLAN = {
+    "basico": 10,
+    "intermedio": 50,
+    "alto": 999999,  # ilimitado
+}
 
-st.set_page_config(page_title="Taller SaaS", page_icon="🏭", layout="wide")
-
-# Conexión centralizada a la base de datos (ahora apunta a Supabase)
-conn = utils.get_db()
-
-# NOTA: Ya no existe la función init_db() porque las tablas
-# se crearon en la nube con el script migrar.py
-
-# ─── LOGIN Y REGISTRO ───
-with open('auth_config.yaml') as file:
-    config = yaml.load(file, Loader=SafeLoader)
-
-def registrar_taller(username, name, email, password, taller_nombre):
-    hashed_password = stauth.Hasher.hash(password)
-    tenant_id = taller_nombre.lower().replace(" ", "_") + "_" + str(int(datetime.now().timestamp()))
-    try:
-        cursor = conn.cursor()
-        cursor.execute(
-            "INSERT INTO usuarios (username, name, email, password, tenant_id, role, estado) VALUES (%s, %s, %s, %s, %s, %s, 'Activo')",
-            (username, name, email, hashed_password, tenant_id, "admin")
-        )
-        conn.commit()
-        cursor.close()
-        return True, tenant_id
-    except Exception as e:
-        conn.rollback()
-        return False, f"Error: {e}"
-
-def agregar_empleado(username, name, email, password, tenant_id, role):
-    hashed_password = stauth.Hasher.hash(password)
-    try:
-        cursor = conn.cursor()
-        cursor.execute(
-            "INSERT INTO usuarios (username, name, email, password, tenant_id, role, estado) VALUES (%s, %s, %s, %s, %s, %s, 'Activo')",
-            (username, name, email, hashed_password, tenant_id, role)
-        )
-        conn.commit()
-        cursor.close()
-        return True, "Empleado agregado con éxito."
-    except Exception as e:
-        conn.rollback()
-        return False, "El nombre de usuario ya está en uso."
-
-if not st.session_state.get("authentication_status"):
-    st.title("🏭 Bienvenido a Taller SaaS")
-    st.caption("La plataforma para gestionar tu taller de submaquila.")
-    tab_login, tab_registro = st.tabs(["🔑 Iniciar Sesión", "📝 Registrar mi Taller"])
+def mostrar_empleados(mi_taller):
+    st.subheader("👥 Gestión de Empleados")
+    conn = get_db()
     
-    with tab_login:
-        with st.form("form_login"):
-            username = st.text_input("Usuario")
-            password = st.text_input("Contraseña", type="password")
-            submit = st.form_submit_button("Entrar")
-            if submit:
-                cursor = conn.cursor()
-                cursor.execute("SELECT username, name, password, tenant_id, role, estado FROM usuarios WHERE username = %s", (username,))
-                user = cursor.fetchone()
-                cursor.close()
-                if user:
-                    if user[5] == "Suspendido": st.error("🚫 Tu cuenta está suspendida.")
-                    elif stauth.Hasher.check_pw(password, user[2]):
-                        st.session_state["authentication_status"] = True
-                        st.session_state["username"] = user[0]
-                        st.session_state["name"] = user[1]
-                        st.session_state["tenant_id"] = user[3]
-                        st.session_state["role"] = user[4]
-                        st.session_state["modo_soporte"] = False
-                        st.rerun()
-                    else: st.error("Contraseña incorrecta")
-                else: st.error("Usuario no encontrado")
-
-    with tab_registro:
-        with st.form("form_registro"):
-            st.subheader("Crea tu cuenta de Dueño")
-            new_user = st.text_input("Nombre de usuario")
-            new_name = st.text_input("Tu nombre completo")
-            new_email = st.text_input("Correo electrónico")
-            new_taller = st.text_input("Nombre de tu taller")
-            new_password = st.text_input("Contraseña", type="password")
-            new_password_confirm = st.text_input("Confirma tu contraseña", type="password")
-            submit_registro = st.form_submit_button("Registrar Taller")
-            if submit_registro:
-                if new_password != new_password_confirm: st.error("Las contraseñas no coinciden.")
-                elif len(new_password) < 6: st.error("La contraseña debe tener al menos 6 caracteres.")
-                else:
-                    exito, mensaje = registrar_taller(new_user, new_name, new_email, new_password, new_taller)
-                    if exito: st.success(f"✅ ¡Registro exitoso! (ID: {mensaje})")
-                    else: st.error(f"❌ {mensaje}")
-
-else:
-    username_actual = st.session_state["username"]
-    mi_taller = st.session_state["tenant_id"]
-    mi_rol = st.session_state["role"]
+    # Leer el plan del tenant (default: basico)
+    cursor = conn.cursor()
+    cursor.execute("SELECT plan FROM usuarios WHERE tenant_id = %s AND role = 'admin' LIMIT 1", (mi_taller,))
+    row_plan = cursor.fetchone()
+    plan_actual = row_plan[0] if row_plan and row_plan[0] else "basico"
+    limite = LIMITES_PLAN.get(plan_actual, 10)
     
-    # ─── MODO SOPORTE ───
-    modo_soporte = st.session_state.get("modo_soporte", False)
-    if modo_soporte:
-        st.sidebar.warning("⚠️ MODO SOPORTE ACTIVADO")
-        st.sidebar.info(f"Viendo taller: {mi_taller}")
-        if st.sidebar.button("🚪 Salir del Modo Soporte"):
-            st.session_state["tenant_id"] = st.session_state.get("tenant_original", mi_taller)
-            st.session_state["modo_soporte"] = False
-            st.rerun()
+    # Contar usuarios actuales (incluyendo al dueño)
+    cursor.execute("SELECT COUNT(*) FROM usuarios WHERE tenant_id = %s", (mi_taller,))
+    usuarios_actuales = cursor.fetchone()[0]
+    cursor.close()
     
-    st.sidebar.write(f'Bienvenido, **{st.session_state["name"]}**')
-    st.sidebar.caption(f"Rol: {mi_rol.upper()}")
-    if st.sidebar.button("Cerrar Sesión"):
-        for key in list(st.session_state.keys()): del st.session_state[key]
-        st.rerun()
+    st.info(f"📊 Plan actual: **{plan_actual.upper()}** | Usuarios: **{usuarios_actuales}/{limite}**")
     
-    st.markdown("""
-    <style>
-        .stButton > button { background-color: #2563EB; color: white; border-radius: 8px; }
-        .stButton > button:hover { background-color: #1E40AF; color: white; }
-        .stTabs [data-baseweb="tab-list"] { gap: 24px; }
-        .stTabs [data-baseweb="tab"] { height: 50px; font-size: 18px; }
-    </style>
-    """, unsafe_allow_html=True)
-
-    st.title("📦 Almacén SaaS")
-    st.caption(f"Taller: {mi_taller} | Sistema de Gestión Comercial")
-
-    es_super_admin = (username_actual == "jorge")
-    
-    # ─── PESTAÑAS DINÁMICAS ───
-    tabs = {}
-    if es_super_admin:
-        tabs = dict(zip(["superadmin"], st.tabs(["👑 Súper Admin"])))
-        with tabs["superadmin"]:
-            st.subheader("👑 Panel de Súper Administrador")
-            st.caption("Control de suscripciones de todos los talleres.")
+    def agregar_empleado(username, name, email, password, tenant_id, role):
+        hashed_password = stauth.Hasher.hash(password)
+        try:
             cursor = conn.cursor()
-            cursor.execute("SELECT id, username, name, email, tenant_id, estado FROM usuarios WHERE role = 'admin' AND tenant_id != %s", (mi_taller,))
-            clientes = cursor.fetchall()
+            cursor.execute("INSERT INTO usuarios (username, name, email, password, tenant_id, role, estado) VALUES (%s, %s, %s, %s, %s, %s, 'Activo')", (username, name, email, hashed_password, tenant_id, role))
+            conn.commit()
             cursor.close()
-            
-            if clientes:
-                for c in clientes:
-                    col_info, col_accion = st.columns([3, 1])
-                    with col_info:
-                        estado_color = "🟢" if c[5] == "Activo" else "🔴"
-                        st.markdown(f"**{c[2]}** ({c[1]}) - Taller: `{c[4]}` | Estado: {estado_color} {c[5]}")
-                    with col_accion:
-                        if st.button("👁️ Ver como", key=f"ver_{c[0]}"):
-                            st.session_state["tenant_original"] = mi_taller
-                            st.session_state["tenant_id"] = c[4]
-                            st.session_state["modo_soporte"] = True
-                            st.rerun()
-                        if c[5] == "Activo":
-                            if st.button(f"Suspender", key=f"susp_{c[0]}"):
-                                cursor = conn.cursor()
-                                cursor.execute("UPDATE usuarios SET estado = 'Suspendido' WHERE id = %s", (c[0],))
-                                conn.commit()
-                                cursor.close()
-                                st.success(f"Suspendido."); st.rerun()
-                        else:
-                            if st.button(f"Reactivar", key=f"act_{c[0]}"):
-                                cursor = conn.cursor()
-                                cursor.execute("UPDATE usuarios SET estado = 'Activo' WHERE id = %s", (c[0],))
-                                conn.commit()
-                                cursor.close()
-                                st.success(f"Reactivado."); st.rerun()
-            else:
-                st.info("No hay otros talleres registrados aún.")
-                
-    else:
-        # Cargamos catálogos por defecto
-        cursor = conn.cursor()
-        cursor.execute("SELECT nombre FROM catalogo_clientes WHERE tenant_id = %s", (mi_taller,))
-        clientes_db = cursor.fetchall()
-        lista_clientes = [c[0] for c in clientes_db] if clientes_db else ["Configura tus clientes en Catálogos"]
+            return True, "Empleado agregado con éxito."
+        except Exception as e:
+            conn.rollback()
+            return False, f"Error: El nombre de usuario ya está en uso."
+
+    with st.form("form_empleado", clear_on_submit=True):
+        col_emp1, col_emp2 = st.columns(2)
+        with col_emp1:
+            emp_user = st.text_input("Nombre de usuario del empleado")
+            emp_name = st.text_input("Nombre completo")
+            emp_email = st.text_input("Correo")
+        with col_emp2:
+            emp_pass = st.text_input("Contraseña temporal", type="password")
+            emp_role = st.selectbox("Rol del empleado", ["almacen", "calidad", "contador"])
+        agregar = st.form_submit_button("➕ Agregar Empleado", type="primary")
+        if agregar:
+            if usuarios_actuales >= limite:
+                st.error(f"❌ Límite del plan {plan_actual.upper()} alcanzado ({limite} usuarios incluyendo al dueño). Actualiza a un plan superior para agregar más empleados.")
+            elif emp_user and emp_name and emp_pass:
+                exito, mensaje = agregar_empleado(emp_user, emp_name, emp_email, emp_pass, mi_taller, emp_role)
+                if exito: 
+                    st.success(f"✅ {mensaje}")
+                    st.rerun()
+                else: 
+                    st.error(f"❌ {mensaje}")
+            else: 
+                st.warning("⚠️ Llena todos los campos obligatorios.")
+    st.divider()
+    st.markdown("### Empleados actuales de tu taller")
+    cursor = conn.cursor()
+    cursor.execute("SELECT username, name, role FROM usuarios WHERE tenant_id = %s AND role != 'admin'", (mi_taller,))
+    empleados = cursor.fetchall()
+    cursor.close()
+    
+    if empleados:
+        for emp in empleados: st.text(f"👤 {emp[1]} ({emp[0]}) - Rol: {emp[2].upper()}")
+    else: st.caption("Aún no has agregado empleados.")
+
+
+def mostrar_catalogos(mi_taller):
+    st.subheader("📋 Catálogos del Taller")
+    conn = get_db()
+    col_cli, col_prod = st.columns(2)
+    
+    with col_cli:
+        st.markdown("### Clientes")
+        with st.form("form_cliente", clear_on_submit=True):
+            nuevo_cliente = st.text_input("Nombre del Cliente")
+            guardar_cli = st.form_submit_button("➕ Agregar Cliente")
+            if guardar_cli and nuevo_cliente:
+                cursor = conn.cursor()
+                cursor.execute("INSERT INTO catalogo_clientes (tenant_id, nombre) VALUES (%s,%s)", (mi_taller, nuevo_cliente))
+                conn.commit()
+                cursor.close()
+                st.success("✅ Cliente agregado."); st.rerun()
         
-        cursor.execute("SELECT nombre, tipo FROM catalogo_productos WHERE tenant_id = %s", (mi_taller,))
-        productos_db = cursor.fetchall()
-        lista_productos_mp = [p[0] for p in productos_db if p[1] == 'MP'] if productos_db else ["Configura tus productos en Catálogos"]
+        st.markdown("**Clientes actuales:**")
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, nombre FROM catalogo_clientes WHERE tenant_id = %s", (mi_taller,))
+        clientes = cursor.fetchall()
         cursor.close()
+        
+        if clientes:
+            for c in clientes:
+                col_nombre, col_borrar = st.columns([3, 1])
+                with col_nombre: st.text(f"🏢 {c[1]}")
+                with col_borrar:
+                    if st.button("🗑️", key=f"del_cli_{c[0]}"):
+                        cursor = conn.cursor()
+                        cursor.execute("DELETE FROM catalogo_clientes WHERE id = %s AND tenant_id = %s", (c[0], mi_taller))
+                        conn.commit()
+                        cursor.close()
+                        st.success(f"✅ Cliente {c[1]} borrado."); st.rerun()
 
-        # Definimos las pestañas según el rol
-        if mi_rol == "admin":
-            tabs = dict(zip(
-                ["dashboard","recibir","ordenes","ensamble","entregar","inventario","facturacion","historial","empleados","catalogos","correcciones"],
-                st.tabs(["🏠 Dashboard","📥 Recibir","🧾 Órdenes","🛠️ Ensamble","📤 Entregar","📦 Inventario","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos","🛠️ Correcciones"])
-            ))
-        elif mi_rol == "almacen":
-            tabs = dict(zip(
-                ["recibir","ordenes","ensamble","entregar","inventario","historial"],
-                st.tabs(["📥 Recibir","🧾 Órdenes","🛠️ Ensamble","📤 Entregar","📦 Inventario","📊 Historial"])
-            ))
-        elif mi_rol in ["contador", "calidad"]:
-            tabs = dict(zip(
-                ["dashboard","facturacion","historial"],
-                st.tabs(["🏠 Dashboard","💵 Facturación","📊 Historial"])
-            ))
+    with col_prod:
+        st.markdown("### Productos (Materia Prima)")
+        with st.form("form_producto", clear_on_submit=True):
+            num_parte = st.text_input("Número de Parte (Ej. 0960016)")
+            descripcion = st.text_input("Descripción (Ej. HOUSING FOR BRAKE CHAMBER)")
+            tipo_prod = st.selectbox("Tipo", ["MP", "PT"])
+            guardar_prod = st.form_submit_button("➕ Agregar Producto")
+            if guardar_prod and num_parte and descripcion:
+                nombre_completo = f"{num_parte} - {descripcion}"
+                cursor = conn.cursor()
+                cursor.execute("INSERT INTO catalogo_productos (tenant_id, nombre, tipo) VALUES (%s,%s,%s)", (mi_taller, nombre_completo, tipo_prod))
+                conn.commit()
+                cursor.close()
+                st.success("✅ Producto agregado."); st.rerun()
+        
+        st.markdown("**Productos actuales:**")
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, nombre, tipo FROM catalogo_productos WHERE tenant_id = %s", (mi_taller,))
+        productos = cursor.fetchall()
+        cursor.close()
+        
+        if productos:
+            for p in productos:
+                col_nombre, col_borrar = st.columns([3, 1])
+                with col_nombre: st.text(f"📦 {p[1]} ({p[2]})")
+                with col_borrar:
+                    if st.button("🗑️", key=f"del_prod_{p[0]}"):
+                        cursor = conn.cursor()
+                        cursor.execute("DELETE FROM catalogo_productos WHERE id = %s AND tenant_id = %s", (p[0], mi_taller))
+                        conn.commit()
+                        cursor.close()
+                        st.success(f"✅ Producto borrado."); st.rerun()
 
-        # ─── RENDERIZADO DE MÓDULOS ───
-        if "dashboard" in tabs:
-            with tabs["dashboard"]: dashboard.mostrar(mi_taller)
-                
-        if "recibir" in tabs:
-            with tabs["recibir"]: recibos.mostrar(mi_taller, lista_productos_mp)
 
-        if "ordenes" in tabs:
-            with tabs["ordenes"]: ordenes.render(mi_taller, lista_productos_mp, lista_clientes)
-                
-        if "ensamble" in tabs:
-            with tabs["ensamble"]: ensamble.mostrar(mi_taller, lista_clientes)
+def mostrar_correcciones(mi_taller):
+    st.subheader("🛠️ Correcciones (Borrar movimientos equivocados)")
+    st.caption("Si alguien se equivocó, selecciona el ID del movimiento y bórralo. El inventario se ajustará automáticamente.")
+    conn = get_db()
+    
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, producto, lote, cantidad, fecha FROM recepciones WHERE tenant_id = %s ORDER BY id DESC LIMIT 15", (mi_taller,))
+    filas = cursor.fetchall()
+    cursor.close()
+    
+    if filas:
+        for f in filas:
+            tipo = "📥 Entrada" if f[3] > 0 else "📤 Salida"
+            st.markdown(f"**ID {f[0]}**: {tipo} de {f[1]} (Lote: {f[2]}) - Cantidad: {f[3]} pzas - Fecha: {f[4][:10]}")
+            confirmar = st.checkbox(f"Confirmar borrado del ID {f[0]}", key=f"check_{f[0]}")
+            if confirmar:
+                if st.button(f"🗑️ Borrar ID {f[0]} definitivamente", key=f"del_{f[0]}", type="primary"):
+                    cursor = conn.cursor()
+                    cursor.execute("DELETE FROM recepciones WHERE id = %s AND tenant_id = %s", (f[0], mi_taller))
+                    conn.commit()
+                    cursor.close()
+                    st.success(f"✅ Movimiento ID {f[0]} borrado. El inventario se ajustó.")
+                    st.rerun()
+    else: st.info("No hay movimientos registrados.")
 
-        if "entregar" in tabs:
-            with tabs["entregar"]: entregar.mostrar(mi_taller, lista_clientes)
-
-        if "inventario" in tabs:
-            with tabs["inventario"]: inventario.mostrar(mi_taller)
-
-        if "facturacion" in tabs:
-            with tabs["facturacion"]: facturacion.mostrar(mi_taller)
-
-        if "historial" in tabs:
-            with tabs["historial"]: historial.mostrar(mi_taller)
-
-        if "empleados" in tabs:
-            with tabs["empleados"]: admin.mostrar_empleados(mi_taller)
-
-        if "catalogos" in tabs:
-            with tabs["catalogos"]: admin.mostrar_catalogos(mi_taller)
-
-        if "correcciones" in tabs:
-            with tabs["correcciones"]: admin.mostrar_correcciones(mi_taller)
+    st.divider()
+    st.subheader("🧾 Correcciones de Facturación")
+    st.caption("Borra facturas emitidas por error. Ojo: esto no devuelve el inventario, solo borra el registro de cobro.")
+    
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, folio_real, cliente, monto, estado FROM facturas WHERE tenant_id = %s ORDER BY id DESC LIMIT 10", (mi_taller,))
+    facturas_erroneas = cursor.fetchall()
+    cursor.close()
+    
+    if facturas_erroneas:
+        for f in facturas_erroneas:
+            st.markdown(f"**Factura ID {f[0]}** - Folio: `{f[1] if f[1] else 'S/N'}` | Cliente: {f[2]} | Monto: **${f[3]:,.2f}** | Estado: {f[4]}")
+            confirmar_factura = st.checkbox(f"Confirmar borrado de la factura ID {f[0]}", key=f"check_fact_{f[0]}")
+            if confirmar_factura:
+                if st.button(f"🗑️ Borrar Factura {f[0]} y ajustar inventario", key=f"del_fact_{f[0]}", type="primary"):
+                    cursor = conn.cursor()
+                    cursor.execute("SELECT id, cantidad FROM recepciones WHERE tenant_id = %s AND cantidad < 0 ORDER BY id DESC LIMIT 1", (mi_taller,))
+                    mov_salida = cursor.fetchone()
+                    
+                    if mov_salida:
+                        cursor.execute("DELETE FROM recepciones WHERE id = %s", (mov_salida[0],))
+                        cursor.execute("DELETE FROM facturas WHERE id = %s AND tenant_id = %s", (f[0], mi_taller))
+                        conn.commit()
+                        st.success(f"✅ Factura {f[0]} borrada y {abs(mov_salida[1])} piezas devueltas al inventario.")
+                    else:
+                        cursor.execute("DELETE FROM facturas WHERE id = %s AND tenant_id = %s", (f[0], mi_taller))
+                        conn.commit()
+                        st.warning("⚠️ No se encontró el movimiento de salida. Borrando solo la factura.")
+                    cursor.close()
+                    st.rerun()
+    else: st.info("No hay facturas registradas para borrar.")
