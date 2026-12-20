@@ -1,33 +1,20 @@
 import streamlit as st
-
-st.write("1. Inicio OK")
-
 import utils
-st.write("2. utils OK")
+import yaml
+from yaml.loader import SafeLoader
+import streamlit_authenticator as stauth
+from datetime import datetime
 
-import recibos
-st.write("3. recibos OK")
+st.set_page_config(page_title="Taller SaaS", page_icon="🏭", layout="wide")
+st.write("set_page_config OK")
 
-import ensamble
-st.write("4. ensamble OK")
+conn = utils.get_db()
+st.write("get_db OK")
 
-import inventario
-st.write("5. inventario OK")
+with open('auth_config.yaml') as file:
+    config = yaml.load(file, Loader=SafeLoader)
+st.write("auth_config OK")
 
-import entregar
-st.write("6. entregar OK")
+st.write("config:", config)
 
-import dashboard
-st.write("7. dashboard OK")
-
-import facturacion
-st.write("8. facturacion OK")
-
-import historial
-st.write("9. historial OK")
-
-import ordenes
-st.write("10. ordenes OK")
-
-import admin
-st.write("11. admin OK")
+st.title("Prueba login")
