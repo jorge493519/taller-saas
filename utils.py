@@ -10,8 +10,8 @@ from datetime import datetime
 
 import streamlit as st
 
-# Leer la URL desde los Secrets de Streamlit
-DATABASE_URL = st.secrets["DATABASE_URL"]
+# Cadena de conexión al Shared Pooler de Supabase (IPv4, compatible con Streamlit Cloud)
+DATABASE_URL = "postgresql://postgres.werfcoacqzyxdrjzwhng:PMn97VA6thuqj1Vp@aws-0-us-east-2.pooler.supabase.com:5432/postgres"
 
 @st.cache_resource
 def _crear_conexion():
