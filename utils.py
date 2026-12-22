@@ -10,32 +10,12 @@ from datetime import datetime
 
 import streamlit as st
 
-# Leer la URL desde los Secrets de Streamlit
-DATABASE_URL = st.secrets["DATABASE_URL"]
-
-@st.cache_resource
-def _crear_conexion():
-    """Crea una conexión PostgreSQL (cacheada)."""
-    return psycopg2.connect(DATABASE_URL, sslmode='require')
+# Cadena directa al Shared Pooler de Supabase (IPv4, compatible con Streamlit Cloud)
+DATABASE_URL = "postgresql://postgres.werfcoacqzyxdrjzwhng:PMn97VA6thuqj1Vp@aws-0-us-east-2.pooler.supabase.com:5432/postgres"
 
 def get_db():
-    """Devuelve la conexión cacheada. Si se cerró, reconecta."""
-    conn = _crear_conexion()
-    try:
-        if conn.closed != 0:
-            _crear_conexion.clear()
-            conn = _crear_conexion()
-        else:
-            with conn.cursor() as cur:
-                cur.execute("SELECT 1")
-    except Exception:
-        try:
-            conn.close()
-        except Exception:
-            pass
-        _crear_conexion.clear()
-        conn = _crear_conexion()
-    return conn
+    """Devuelve una conexión PostgreSQL nueva (sin cache)."""
+    return psycopg2.connect(DATABASE_URL, sslmode='require')
 
 def generar_pdf_etiqueta_pt(producto, lote, b_batch, c_batch, b_nombre, c_nombre, cantidad, cliente):
     buffer = io.BytesIO()
