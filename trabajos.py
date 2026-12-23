@@ -116,18 +116,21 @@ def mostrar(mi_taller):
 
     st.markdown("#### Material a usar (opcional)")
     if productos_stock and categorias:
+        # Selector de categoría FUERA del form para que se actualice al cambiar
         categoria_sel = st.selectbox("Categoría", categorias, key="trab_cat")
         
         # Filtrar productos de esa categoría que tengan stock
-        prods_cat = [p for p in productos_stock if any(
-            p[0] in [x[0] for x in cursor.execute(
-                "SELECT nombre FROM catalogo_productos WHERE (tenant_id = %s OR es_global = TRUE) AND categoria = %s",
-                (mi_taller, categoria_sel)
-            ).fetchall()]
-        )]
+        cursor.execute("""
+            SELECT nombre FROM catalogo_productos 
+            WHERE (tenant_id = %s OR es_global = TRUE) 
+            AND categoria = %s
+        """, (mi_taller, categoria_sel))
+        prods_cat = [p[0] for p in cursor.fetchall()]
         
-        if prods_cat:
-            opciones_prod = [f"{p[0]} - Disp: {p[1]} pzas" for p in prods_cat]
+        prods_con_stock = [p for p in productos_stock if p[0] in prods_cat]
+        
+        if prods_con_stock:
+            opciones_prod = [f"{p[0]} - Disp: {p[1]} pzas" for p in prods_con_stock]
             col_p, col_c, col_add = st.columns([4, 1, 1])
             with col_p:
                 prod_sel = st.selectbox("Producto", opciones_prod, key="trab_prod_sel")
