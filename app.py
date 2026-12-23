@@ -230,13 +230,13 @@ else:
             # Modo Oficio (herreria, imprenta, mecanico, otro)
             if mi_rol == "admin":
                 tabs = dict(zip(
-                    ["dashboard","trabajos","inventario","facturacion","historial","empleados","catalogos","correcciones"],
-                    st.tabs(["🏠 Dashboard","📝 Trabajos","📦 Inventario","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos","🛠️ Correcciones"])
+                    ["dashboard","recibir","trabajos","inventario","facturacion","historial","empleados","catalogos","correcciones"],
+                    st.tabs(["🏠 Dashboard","📥 Recibir","📝 Trabajos","📦 Inventario","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos","🛠️ Correcciones"])
                 ))
             elif mi_rol == "almacen":
                 tabs = dict(zip(
-                    ["trabajos","inventario","historial"],
-                    st.tabs(["📝 Trabajos","📦 Inventario","📊 Historial"])
+                    ["recibir","trabajos","inventario","historial"],
+                    st.tabs(["📥 Recibir","📝 Trabajos","📦 Inventario","📊 Historial"])
                 ))
             elif mi_rol in ["contador", "calidad"]:
                 tabs = dict(zip(
@@ -276,7 +276,7 @@ else:
             with tabs["empleados"]: admin.mostrar_empleados(mi_taller)
 
         if "catalogos" in tabs:
-            with tabs["catalogos"]: admin.mostrar_catalogos(mi_taller)
+            with tabs["catalogos"]: admin.mostrar_catalogos(mi_taller, tipo_negocio)
 
         if "correcciones" in tabs:
             with tabs["correcciones"]: admin.mostrar_correcciones(mi_taller)
