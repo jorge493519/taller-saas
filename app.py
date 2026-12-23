@@ -230,13 +230,13 @@ else:
             # Modo Oficio (herreria, imprenta, mecanico, otro) - SIMPLIFICADO
             if mi_rol == "admin":
                 tabs = dict(zip(
-                    ["dashboard","recibir","trabajos","inventario","facturacion","historial","empleados","catalogos"],
-                    st.tabs(["🏠 Dashboard","📥 Recibir","📝 Trabajos","📦 Inventario","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos"])
+                    ["dashboard","trabajos","recibir","inventario","facturacion","historial","empleados","catalogos"],
+                    st.tabs(["🏠 Dashboard","📝 Trabajos","📥 Recibir","📦 Inventario","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos"])
                 ))
             elif mi_rol == "almacen":
                 tabs = dict(zip(
-                    ["recibir","trabajos","inventario","historial"],
-                    st.tabs(["📥 Recibir","📝 Trabajos","📦 Inventario","📊 Historial"])
+                    ["trabajos","recibir","inventario","historial"],
+                    st.tabs(["📝 Trabajos","📥 Recibir","📦 Inventario","📊 Historial"])
                 ))
             elif mi_rol in ["contador", "calidad"]:
                 tabs = dict(zip(
