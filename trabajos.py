@@ -121,7 +121,6 @@ def mostrar(mi_taller):
     if categorias:
         categoria_sel = st.selectbox("Categoría", categorias, key="trab_cat")
         
-        # Traer TODOS los productos de esa categoría (con o sin stock)
         cursor.execute("""
             SELECT nombre FROM catalogo_productos 
             WHERE (tenant_id = %s OR es_global = TRUE) 
@@ -131,7 +130,6 @@ def mostrar(mi_taller):
         prods_cat = [p[0] for p in cursor.fetchall()]
         
         if prods_cat:
-            # Stock actual por producto
             stock_dict = {p[0]: p[1] for p in productos_stock}
             
             opciones_prod = []
@@ -193,9 +191,23 @@ def mostrar(mi_taller):
                     VALUES (%s, %s, '', '', %s, %s)
                 """, (mi_taller, m["producto"], -m["cantidad"], datetime.now().isoformat()))
 
+            # Crear factura automática (En Tránsito) para que aparezca en Por Cobrar
+            hoy = datetime.now()
+            cursor.execute("""
+                INSERT INTO facturas (tenant_id, cliente, monto, fecha_emision, fecha_pago, fecha_pago_real, estado, folio_real)
+                VALUES (%s, %s, %s, %s, %s, NULL, 'En Tránsito (Pendiente de Calidad)', %s)
+                RETURNING id
+            """, (mi_taller, cliente, precio, hoy.strftime("%Y-%m-%d"), hoy.strftime("%Y-%m-%d"), f"TRAB-{trabajo_id}"))
+            factura_id = cursor.fetchone()[0]
+
+            cursor.execute("""
+                INSERT INTO detalle_facturas (tenant_id, factura_id, concepto, cantidad, precio_unitario, subtotal)
+                VALUES (%s, %s, %s, 1, %s, %s)
+            """, (mi_taller, factura_id, descripcion, precio, precio))
+
             conn.commit()
             st.session_state["trabajo_materiales_temp"] = []
-            st.success(f"✅ Trabajo guardado (ID {trabajo_id}).")
+            st.success(f"✅ Trabajo guardado (ID {trabajo_id}) y factura TRAB-{trabajo_id} creada (En Tránsito).")
             st.rerun()
 
     st.divider()
@@ -232,26 +244,7 @@ def mostrar(mi_taller):
             if estatus == "Terminado" and st.button("📤 Entregar", key=f"ent_{tid}"):
                 cur2 = conn.cursor()
                 cur2.execute("UPDATE trabajos SET estatus = 'Entregado' WHERE id = %s", (tid,))
-                
-                # Crear factura automática (En Tránsito)
-                hoy = datetime.now()
-                cur2.execute("""
-                    INSERT INTO facturas (tenant_id, cliente, monto, fecha_emision, fecha_pago, fecha_pago_real, estado, folio_real)
-                    VALUES (%s, %s, %s, %s, %s, NULL, 'En Tránsito (Pendiente de Calidad)', %s)
-                    RETURNING id
-                """, (mi_taller, cli, mo, hoy.strftime("%Y-%m-%d"), hoy.strftime("%Y-%m-%d"), f"TRAB-{tid}"))
-                factura_id = cur2.fetchone()[0]
-                
-                # Detalle de la factura
-                cur2.execute("""
-                    INSERT INTO detalle_facturas (tenant_id, factura_id, concepto, cantidad, precio_unitario, subtotal)
-                    VALUES (%s, %s, %s, 1, %s, %s)
-                """, (mi_taller, factura_id, desc, mo, mo))
-                
-                conn.commit()
-                cur2.close()
-                st.success(f"✅ Trabajo entregado y factura TRAB-{tid} creada (En Tránsito).")
-                st.rerun()
+                conn.commit(); cur2.close(); st.rerun()
         with col_b4:
             if st.button("📄 PDF", key=f"pdf_{tid}"):
                 cur2 = conn.cursor()
