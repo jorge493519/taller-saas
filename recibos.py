@@ -54,7 +54,7 @@ def mostrar(mi_taller, lista_productos_mp, tipo_negocio="taller"):
                     else:
                         st.error("❌ Formato no válido")
     else:
-        # Modo Oficio: dos selectores (Categoría → Producto)
+        # Modo Oficio: dos selectores (Categoría → Producto) - Fuera del form para que se actualice
         st.subheader("📥 Recibir material")
         
         # Obtener categorías disponibles (globales + propias)
@@ -70,24 +70,25 @@ def mostrar(mi_taller, lista_productos_mp, tipo_negocio="taller"):
             cursor.close()
             return
         
+        # Selector de categoría FUERA del form
+        categoria_sel = st.selectbox("Categoría", categorias, key="rec_cat")
+        
+        # Productos de esa categoría
+        cursor.execute("""
+            SELECT nombre FROM catalogo_productos 
+            WHERE (tenant_id = %s OR es_global = TRUE) 
+            AND categoria = %s 
+            AND tipo = 'MP'
+            ORDER BY nombre
+        """, (mi_taller, categoria_sel))
+        productos_cat = [p[0] for p in cursor.fetchall()]
+        
+        if not productos_cat:
+            st.warning(f"No hay productos de tipo MP en {categoria_sel}.")
+            cursor.close()
+            return
+        
         with st.form("form_recibir_oficio", clear_on_submit=True):
-            categoria_sel = st.selectbox("Categoría", categorias, key="rec_cat")
-            
-            # Productos de esa categoría
-            cursor.execute("""
-                SELECT nombre FROM catalogo_productos 
-                WHERE (tenant_id = %s OR es_global = TRUE) 
-                AND categoria = %s 
-                AND tipo = 'MP'
-                ORDER BY nombre
-            """, (mi_taller, categoria_sel))
-            productos_cat = [p[0] for p in cursor.fetchall()]
-            
-            if not productos_cat:
-                st.warning(f"No hay productos de tipo MP en {categoria_sel}.")
-                cursor.close()
-                return
-            
             prod = st.selectbox("Producto", productos_cat, key="rec_prod")
             cant = st.number_input("Cantidad", min_value=1, value=1, key="rec_cant")
             guardar = st.form_submit_button("💾 Guardar", type="primary")
