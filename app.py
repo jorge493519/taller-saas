@@ -23,9 +23,6 @@ st.set_page_config(page_title="Taller SaaS", page_icon="🏭", layout="wide")
 # Conexión centralizada a la base de datos (ahora apunta a Supabase)
 conn = utils.get_db()
 
-# NOTA: Ya no existe la función init_db() porque las tablas
-# se crearon en la nube con el script migrar.py
-
 # ─── LOGIN Y REGISTRO ───
 with open('auth_config.yaml') as file:
     config = yaml.load(file, Loader=SafeLoader)
@@ -198,13 +195,17 @@ else:
                 st.info("No hay otros talleres registrados aún.")
                 
     else:
-        # Cargamos catálogos por defecto
+        # Cargamos catálogos por defecto (globales + propios)
         cursor = conn.cursor()
         cursor.execute("SELECT nombre FROM catalogo_clientes WHERE tenant_id = %s", (mi_taller,))
         clientes_db = cursor.fetchall()
         lista_clientes = [c[0] for c in clientes_db] if clientes_db else ["Configura tus clientes en Catálogos"]
         
-        cursor.execute("SELECT nombre, tipo FROM catalogo_productos WHERE tenant_id = %s", (mi_taller,))
+        cursor.execute("""
+            SELECT nombre, tipo FROM catalogo_productos 
+            WHERE tenant_id = %s OR es_global = TRUE
+            ORDER BY es_global DESC, nombre
+        """, (mi_taller,))
         productos_db = cursor.fetchall()
         lista_productos_mp = [p[0] for p in productos_db if p[1] == 'MP'] if productos_db else ["Configura tus productos en Catálogos"]
         cursor.close()
