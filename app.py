@@ -227,11 +227,11 @@ else:
                     st.tabs(["🏠 Dashboard","💵 Facturación","📊 Historial"])
                 ))
         else:
-            # Modo Oficio (herreria, imprenta, mecanico, otro)
+            # Modo Oficio (herreria, imprenta, mecanico, otro) - SIMPLIFICADO
             if mi_rol == "admin":
                 tabs = dict(zip(
-                    ["dashboard","recibir","trabajos","inventario","facturacion","historial","empleados","catalogos","correcciones"],
-                    st.tabs(["🏠 Dashboard","📥 Recibir","📝 Trabajos","📦 Inventario","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos","🛠️ Correcciones"])
+                    ["dashboard","recibir","trabajos","inventario","facturacion","historial","empleados","catalogos"],
+                    st.tabs(["🏠 Dashboard","📥 Recibir","📝 Trabajos","📦 Inventario","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos"])
                 ))
             elif mi_rol == "almacen":
                 tabs = dict(zip(
@@ -249,7 +249,7 @@ else:
             with tabs["dashboard"]: dashboard.mostrar(mi_taller)
                 
         if "recibir" in tabs:
-            with tabs["recibir"]: recibos.mostrar(mi_taller, lista_productos_mp)
+            with tabs["recibir"]: recibos.mostrar(mi_taller, lista_productos_mp, tipo_negocio)
 
         if "ordenes" in tabs:
             with tabs["ordenes"]: ordenes.render(mi_taller, lista_productos_mp, lista_clientes)
@@ -264,7 +264,7 @@ else:
             with tabs["trabajos"]: trabajos.mostrar(mi_taller)
 
         if "inventario" in tabs:
-            with tabs["inventario"]: inventario.mostrar(mi_taller)
+            with tabs["inventario"]: inventario.mostrar(mi_taller, tipo_negocio)
 
         if "facturacion" in tabs:
             with tabs["facturacion"]: facturacion.mostrar(mi_taller)
