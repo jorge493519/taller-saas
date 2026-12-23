@@ -6,6 +6,7 @@ import io
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import letter
 
+
 def generar_pdf_trabajo(trabajo, materiales, nombre_taller):
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=letter)
@@ -28,26 +29,21 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller):
     c.drawString(50, y, f"Descripcion: {trabajo.get('descripcion', '')}"); y -= 18
     c.drawString(50, y, f"Cantidad: {trabajo.get('cantidad', 1)}"); y -= 18
     c.drawString(50, y, f"Fecha entrega: {trabajo.get('fecha_entrega', '')}"); y -= 18
-    c.drawString(50, y, f"Mano de obra: ${trabajo.get('mano_obra', 0):,.2f}"); y -= 18
-    mat_cli = "Si" if trabajo.get('material_cliente') else "No"
-    c.drawString(50, y, f"Material del cliente: {mat_cli}"); y -= 30
+    c.drawString(50, y, f"Precio: ${trabajo.get('precio', 0):,.2f}"); y -= 30
 
     if materiales:
         c.setFont("Helvetica-Bold", 12)
         c.drawString(50, y, "MATERIAL A USAR"); y -= 20
         c.setFont("Helvetica", 10)
         c.drawString(50, y, "Producto")
-        c.drawString(350, y, "Lote")
         c.drawString(450, y, "Cant.")
         y -= 5
         c.line(50, y, 550, y)
         y -= 15
         for m in materiales:
-            prod = str(m[0])[:40]
-            lote = str(m[1])[:15]
-            cant = m[2]
+            prod = str(m[0])[:50]
+            cant = m[1]
             c.drawString(50, y, prod)
-            c.drawString(350, y, lote)
             c.drawString(450, y, str(cant))
             y -= 15
         y -= 10
@@ -76,18 +72,18 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller):
 
 
 def mostrar(mi_taller):
-    st.subheader("📝 Trabajos (Modo Oficio)")
-    st.caption("Registra trabajos simples: cliente, descripción, material a usar y fecha de entrega.")
+    st.subheader("📝 Trabajos")
+    st.caption("Registra trabajos simples: cliente, descripción, fecha, precio y material opcional.")
 
     conn = get_db()
     cursor = conn.cursor()
 
-    # Traer productos con stock > 0
+    # Productos con stock > 0 (agrupado por producto, sin lote/batch)
     cursor.execute("""
-        SELECT producto, lote, batch_proveedor, SUM(cantidad) as disponible
+        SELECT producto, SUM(cantidad) as disponible
         FROM recepciones
         WHERE tenant_id = %s
-        GROUP BY producto, lote, batch_proveedor
+        GROUP BY producto
         HAVING SUM(cantidad) > 0
     """, (mi_taller,))
     productos_stock = cursor.fetchall()
@@ -97,7 +93,6 @@ def mostrar(mi_taller):
     clientes_db = cursor.fetchall()
     lista_clientes = ["Público en general"] + [c[0] for c in clientes_db] if clientes_db else ["Público en general"]
 
-    # Inicializar materiales en session_state
     if "trabajo_materiales_temp" not in st.session_state:
         st.session_state["trabajo_materiales_temp"] = []
 
@@ -106,48 +101,37 @@ def mostrar(mi_taller):
     col1, col2 = st.columns(2)
     with col1:
         cliente = st.selectbox("Cliente", lista_clientes, key="trab_cliente")
-        descripcion = st.text_input("¿Qué hay que hacer?", placeholder="Ej. 10 bastidores 1x1", key="trab_desc")
-        cantidad = st.number_input("Cantidad", min_value=1, value=1, key="trab_cant")
+        descripcion = st.text_input("¿Qué hay que hacer?", placeholder="Ej. Puerta clásica 1x2.10", key="trab_desc")
     with col2:
-        fecha_entrega = st.date_input("Fecha de entrega", key="trab_fecha")
-        mano_obra = st.number_input("Mano de obra / servicio ($)", min_value=0.0, value=0.0, step=10.0, key="trab_mo")
-        material_cliente = st.checkbox("¿Material del cliente?", key="trab_mat_cli")
+        fecha_entrega = st.date_input("¿Para cuándo?", key="trab_fecha")
+        precio = st.number_input("¿Cuánto cobras? ($)", min_value=0.0, value=0.0, step=50.0, key="trab_precio")
 
-    notas = st.text_area("Notas (opcional)", key="trab_notas")
-
-    st.markdown("#### Material a usar (del inventario)")
-
-    if not material_cliente:
-        if productos_stock:
-            opciones_prod = [f"{p[0]} (Lote: {p[1]} | Batch: {p[2]}) - Disp: {p[3]} pzas" for p in productos_stock]
-            col_p, col_c, col_add = st.columns([4, 1, 1])
-            with col_p:
-                prod_sel = st.selectbox("Producto", opciones_prod, key="trab_prod_sel")
-            with col_c:
-                cant_mat = st.number_input("Cantidad", min_value=1, value=1, key="trab_cant_mat")
-            with col_add:
-                st.markdown("<br>", unsafe_allow_html=True)
-                if st.button("➕ Agregar material", key="trab_btn_add_mat"):
-                    import re
-                    prod_nombre = prod_sel.rsplit(" (Lote:", 1)[0]
-                    lote_match = re.search(r"Lote: (.*?) \|", prod_sel)
-                    batch_match = re.search(r"Batch: (.*?)\)", prod_sel)
-                    lote = lote_match.group(1) if lote_match else ""
-                    batch = batch_match.group(1) if batch_match else ""
-                    st.session_state["trabajo_materiales_temp"].append({
-                        "producto": prod_nombre, "lote": lote, "batch": batch, "cantidad": cant_mat
-                    })
-                    st.rerun()
-        else:
-            st.warning("⚠️ No hay productos con stock. Ve a Recibir primero.")
-
-        if st.session_state["trabajo_materiales_temp"]:
-            st.dataframe(st.session_state["trabajo_materiales_temp"], use_container_width=True)
-            if st.button("🗑️ Limpiar materiales", key="trab_btn_clear_mat"):
-                st.session_state["trabajo_materiales_temp"] = []
+    st.markdown("#### Material a usar (opcional)")
+    if productos_stock:
+        opciones_prod = [f"{p[0]} - Disp: {p[1]} pzas" for p in productos_stock]
+        col_p, col_c, col_add = st.columns([4, 1, 1])
+        with col_p:
+            prod_sel = st.selectbox("Producto", opciones_prod, key="trab_prod_sel")
+        with col_c:
+            cant_mat = st.number_input("Cantidad", min_value=1, value=1, key="trab_cant_mat")
+        with col_add:
+            st.markdown("<br>", unsafe_allow_html=True)
+            if st.button("➕ Agregar", key="trab_btn_add_mat"):
+                prod_nombre = prod_sel.rsplit(" - Disp:", 1)[0]
+                st.session_state["trabajo_materiales_temp"].append({
+                    "producto": prod_nombre, "cantidad": cant_mat
+                })
                 st.rerun()
     else:
-        st.info("Material del cliente: no se descuenta del inventario.")
+        st.info("No hay productos con stock. Puedes crear el trabajo sin material.")
+
+    if st.session_state["trabajo_materiales_temp"]:
+        st.dataframe(st.session_state["trabajo_materiales_temp"], use_container_width=True)
+        if st.button("🗑️ Limpiar material", key="trab_btn_clear_mat"):
+            st.session_state["trabajo_materiales_temp"] = []
+            st.rerun()
+
+    notas = st.text_area("Notas (opcional)", key="trab_notas")
 
     if st.button("💾 Guardar trabajo", type="primary", key="trab_btn_save"):
         if not descripcion:
@@ -155,21 +139,20 @@ def mostrar(mi_taller):
         else:
             cursor.execute("""
                 INSERT INTO trabajos (tenant_id, cliente, descripcion, cantidad, fecha_entrega, material_cliente, mano_obra, notas, estatus)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'Pendiente')
+                VALUES (%s, %s, %s, 1, %s, FALSE, %s, %s, 'Pendiente')
                 RETURNING id
-            """, (mi_taller, cliente, descripcion, cantidad, fecha_entrega.strftime("%Y-%m-%d"), material_cliente, mano_obra, notas))
+            """, (mi_taller, cliente, descripcion, fecha_entrega.strftime("%Y-%m-%d"), precio, notas))
             trabajo_id = cursor.fetchone()[0]
 
-            if not material_cliente:
-                for m in st.session_state["trabajo_materiales_temp"]:
-                    cursor.execute("""
-                        INSERT INTO trabajo_materiales (trabajo_id, producto, lote, batch, cantidad)
-                        VALUES (%s, %s, %s, %s, %s)
-                    """, (trabajo_id, m["producto"], m["lote"], m["batch"], m["cantidad"]))
-                    cursor.execute("""
-                        INSERT INTO recepciones (tenant_id, producto, lote, batch_proveedor, cantidad, fecha)
-                        VALUES (%s, %s, %s, %s, %s, %s)
-                    """, (mi_taller, m["producto"], m["lote"], m["batch"], -m["cantidad"], datetime.now().isoformat()))
+            for m in st.session_state["trabajo_materiales_temp"]:
+                cursor.execute("""
+                    INSERT INTO trabajo_materiales (trabajo_id, producto, lote, batch, cantidad)
+                    VALUES (%s, %s, '', '', %s)
+                """, (trabajo_id, m["producto"], m["cantidad"]))
+                cursor.execute("""
+                    INSERT INTO recepciones (tenant_id, producto, lote, batch_proveedor, cantidad, fecha)
+                    VALUES (%s, %s, '', '', %s, %s)
+                """, (mi_taller, m["producto"], -m["cantidad"], datetime.now().isoformat()))
 
             conn.commit()
             st.session_state["trabajo_materiales_temp"] = []
@@ -193,7 +176,7 @@ def mostrar(mi_taller):
     for t in trabajos:
         tid, cli, desc, cant, f_ent, mat_cli, mo, notas, estatus, creado = t
         icono = "🟡" if estatus == "Pendiente" else ("🔵" if estatus == "En proceso" else ("🟢" if estatus == "Terminado" else "📤"))
-        st.markdown(f"**{icono} Trabajo #{tid}** - {cli} | {desc} ({cant} pzas) | Entrega: {f_ent} | {estatus}")
+        st.markdown(f"**{icono} Trabajo #{tid}** - {cli} | {desc} | Entrega: {f_ent} | ${mo:,.2f} | {estatus}")
 
         col_b1, col_b2, col_b3, col_b4 = st.columns(4)
         with col_b1:
@@ -214,12 +197,12 @@ def mostrar(mi_taller):
         with col_b4:
             if st.button("📄 PDF", key=f"pdf_{tid}"):
                 cur2 = conn.cursor()
-                cur2.execute("SELECT producto, lote, cantidad FROM trabajo_materiales WHERE trabajo_id = %s", (tid,))
+                cur2.execute("SELECT producto, cantidad FROM trabajo_materiales WHERE trabajo_id = %s", (tid,))
                 mats = cur2.fetchall()
                 cur2.close()
                 trabajo_dict = {
                     "id": tid, "cliente": cli, "descripcion": desc, "cantidad": cant,
-                    "fecha_entrega": f_ent, "material_cliente": mat_cli, "mano_obra": mo,
+                    "fecha_entrega": f_ent, "precio": mo,
                     "notas": notas, "creado_en": str(creado)
                 }
                 pdf = generar_pdf_trabajo(trabajo_dict, mats, mi_taller)
