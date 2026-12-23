@@ -4,6 +4,9 @@ from datetime import datetime
 from utils import get_db
 
 def mostrar(mi_taller, lista_productos_mp, tipo_negocio="taller"):
+    conn = get_db()
+    cursor = conn.cursor()
+
     if tipo_negocio == "taller":
         st.subheader("Entrada de Materia Prima")
         metodo_escaneo = st.radio("Elige el método de entrada:", ["⌨️ Manual / Lector USB", "📷 Usar Cámara"], horizontal=True)
@@ -21,15 +24,12 @@ def mostrar(mi_taller, lista_productos_mp, tipo_negocio="taller"):
                     guardar_manual = st.form_submit_button("💾 Guardar", type="primary")
                 
                 if guardar_manual and lote_m and batch_m:
-                    conn = get_db()
-                    cursor = conn.cursor()
                     cursor.execute(
                         "INSERT INTO recepciones (tenant_id, producto, lote, batch_proveedor, cantidad, fecha) VALUES (%s, %s, %s, %s, %s, %s)", 
                         (mi_taller, prod_m, lote_m, batch_m, cant_m, datetime.now().isoformat())
                     )
                     conn.commit()
                     cursor.close()
-                    conn.close()
                     st.success("✅ Guardado")
                     st.balloons()
                     
@@ -43,29 +43,58 @@ def mostrar(mi_taller, lista_productos_mp, tipo_negocio="taller"):
                         cantidad = int(partes[5]) if partes[5].isdigit() else 0
                         st.success(f"✅ {producto} | Lote: {lote} | Batch: {batch} | {cantidad} pzas")
                         if st.button("💾 Confirmar Entrada", type="primary"):
-                            conn = get_db()
-                            cursor = conn.cursor()
                             cursor.execute(
                                 "INSERT INTO recepciones (tenant_id, producto, lote, batch_proveedor, cantidad, fecha) VALUES (%s, %s, %s, %s, %s, %s)", 
                                 (mi_taller, producto, lote, batch, cantidad, datetime.now().isoformat())
                             )
                             conn.commit()
                             cursor.close()
-                            conn.close()
                             st.success("✅ Guardado")
                             st.balloons()
                     else:
                         st.error("❌ Formato no válido")
     else:
-        # Modo Oficio: solo producto + cantidad
+        # Modo Oficio: dos selectores (Categoría → Producto)
         st.subheader("📥 Recibir material")
+        
+        # Obtener categorías disponibles (globales + propias)
+        cursor.execute("""
+            SELECT DISTINCT categoria FROM catalogo_productos 
+            WHERE (tenant_id = %s OR es_global = TRUE) AND categoria IS NOT NULL
+            ORDER BY categoria
+        """, (mi_taller,))
+        categorias = [c[0] for c in cursor.fetchall()]
+        
+        if not categorias:
+            st.warning("⚠️ No hay categorías configuradas. Ve a Catálogos primero.")
+            cursor.close()
+            return
+        
         with st.form("form_recibir_oficio", clear_on_submit=True):
-            prod = st.selectbox("Producto", lista_productos_mp)
-            cant = st.number_input("Cantidad", min_value=1, value=1)
+            categoria_sel = st.selectbox("Categoría", categorias, key="rec_cat")
+            
+            # Productos de esa categoría
+            cursor.execute("""
+                SELECT nombre FROM catalogo_productos 
+                WHERE (tenant_id = %s OR es_global = TRUE) 
+                AND categoria = %s 
+                AND tipo = 'MP'
+                ORDER BY nombre
+            """, (mi_taller, categoria_sel))
+            productos_cat = [p[0] for p in cursor.fetchall()]
+            
+            if not productos_cat:
+                st.warning(f"No hay productos de tipo MP en {categoria_sel}.")
+                cursor.close()
+                return
+            
+            prod = st.selectbox("Producto", productos_cat, key="rec_prod")
+            cant = st.number_input("Cantidad", min_value=1, value=1, key="rec_cant")
             guardar = st.form_submit_button("💾 Guardar", type="primary")
         
+        cursor.close()
+        
         if guardar:
-            conn = get_db()
             cursor = conn.cursor()
             cursor.execute(
                 "INSERT INTO recepciones (tenant_id, producto, lote, batch_proveedor, cantidad, fecha) VALUES (%s, %s, '', '', %s, %s)", 
@@ -73,6 +102,5 @@ def mostrar(mi_taller, lista_productos_mp, tipo_negocio="taller"):
             )
             conn.commit()
             cursor.close()
-            conn.close()
             st.success("✅ Material recibido")
             st.balloons()
