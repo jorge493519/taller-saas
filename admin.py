@@ -75,7 +75,7 @@ def mostrar_empleados(mi_taller):
     else: st.caption("Aún no has agregado empleados.")
 
 
-def mostrar_catalogos(mi_taller):
+def mostrar_catalogos(mi_taller, tipo_negocio="taller"):
     st.subheader("📋 Catálogos del Taller")
     conn = get_db()
     col_cli, col_prod = st.columns(2)
@@ -111,19 +111,32 @@ def mostrar_catalogos(mi_taller):
                         st.success(f"✅ Cliente {c[1]} borrado."); st.rerun()
 
     with col_prod:
-        st.markdown("### Productos (Materia Prima)")
-        with st.form("form_producto", clear_on_submit=True):
-            num_parte = st.text_input("Número de Parte (Ej. 0960016)")
-            descripcion = st.text_input("Descripción (Ej. HOUSING FOR BRAKE CHAMBER)")
-            tipo_prod = st.selectbox("Tipo", ["MP", "PT"])
-            guardar_prod = st.form_submit_button("➕ Agregar Producto")
-            if guardar_prod and num_parte and descripcion:
-                nombre_completo = f"{num_parte} - {descripcion}"
-                cursor = conn.cursor()
-                cursor.execute("INSERT INTO catalogo_productos (tenant_id, nombre, tipo) VALUES (%s,%s,%s)", (mi_taller, nombre_completo, tipo_prod))
-                conn.commit()
-                cursor.close()
-                st.success("✅ Producto agregado."); st.rerun()
+        if tipo_negocio == "taller":
+            st.markdown("### Productos (Materia Prima)")
+            with st.form("form_producto", clear_on_submit=True):
+                num_parte = st.text_input("Número de Parte (Ej. 0960016)")
+                descripcion = st.text_input("Descripción (Ej. HOUSING FOR BRAKE CHAMBER)")
+                tipo_prod = st.selectbox("Tipo", ["MP", "PT"])
+                guardar_prod = st.form_submit_button("➕ Agregar Producto")
+                if guardar_prod and num_parte and descripcion:
+                    nombre_completo = f"{num_parte} - {descripcion}"
+                    cursor = conn.cursor()
+                    cursor.execute("INSERT INTO catalogo_productos (tenant_id, nombre, tipo) VALUES (%s,%s,%s)", (mi_taller, nombre_completo, tipo_prod))
+                    conn.commit()
+                    cursor.close()
+                    st.success("✅ Producto agregado."); st.rerun()
+        else:
+            st.markdown("### Productos / Insumos")
+            with st.form("form_producto", clear_on_submit=True):
+                nombre_completo = st.text_input("Nombre del producto (Ej. Solera 1/4 x 2\")")
+                tipo_prod = st.selectbox("Tipo", ["MP", "PT", "Insumo"])
+                guardar_prod = st.form_submit_button("➕ Agregar Producto")
+                if guardar_prod and nombre_completo:
+                    cursor = conn.cursor()
+                    cursor.execute("INSERT INTO catalogo_productos (tenant_id, nombre, tipo) VALUES (%s,%s,%s)", (mi_taller, nombre_completo, tipo_prod))
+                    conn.commit()
+                    cursor.close()
+                    st.success("✅ Producto agregado."); st.rerun()
         
         st.markdown("**Productos actuales:**")
         cursor = conn.cursor()
