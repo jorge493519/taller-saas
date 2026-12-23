@@ -47,6 +47,9 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller):
             c.drawString(450, y, str(cant))
             y -= 15
         y -= 10
+    else:
+        c.setFont("Helvetica", 10)
+        c.drawString(50, y, "Sin material asignado"); y -= 15
 
     c.setFont("Helvetica-Bold", 12)
     c.drawString(50, y, "NOTAS:"); y -= 20
@@ -78,7 +81,7 @@ def mostrar(mi_taller):
     conn = get_db()
     cursor = conn.cursor()
 
-    # Productos con stock > 0 (agrupado por producto, sin lote/batch)
+    # Productos con stock > 0
     cursor.execute("""
         SELECT producto, SUM(cantidad) as disponible
         FROM recepciones
@@ -88,7 +91,7 @@ def mostrar(mi_taller):
     """, (mi_taller,))
     productos_stock = cursor.fetchall()
 
-    # Categorías de productos que tienen stock
+    # Categorías
     cursor.execute("""
         SELECT DISTINCT categoria FROM catalogo_productos 
         WHERE (tenant_id = %s OR es_global = TRUE) AND categoria IS NOT NULL
@@ -115,22 +118,30 @@ def mostrar(mi_taller):
         precio = st.number_input("¿Cuánto cobras? ($)", min_value=0.0, value=0.0, step=50.0, key="trab_precio")
 
     st.markdown("#### Material a usar (opcional)")
-    if productos_stock and categorias:
-        # Selector de categoría FUERA del form para que se actualice al cambiar
+    if categorias:
         categoria_sel = st.selectbox("Categoría", categorias, key="trab_cat")
         
-        # Filtrar productos de esa categoría que tengan stock
+        # Traer TODOS los productos de esa categoría (con o sin stock)
         cursor.execute("""
             SELECT nombre FROM catalogo_productos 
             WHERE (tenant_id = %s OR es_global = TRUE) 
             AND categoria = %s
+            ORDER BY nombre
         """, (mi_taller, categoria_sel))
         prods_cat = [p[0] for p in cursor.fetchall()]
         
-        prods_con_stock = [p for p in productos_stock if p[0] in prods_cat]
-        
-        if prods_con_stock:
-            opciones_prod = [f"{p[0]} - Disp: {p[1]} pzas" for p in prods_con_stock]
+        if prods_cat:
+            # Stock actual por producto
+            stock_dict = {p[0]: p[1] for p in productos_stock}
+            
+            opciones_prod = []
+            for p in prods_cat:
+                disp = stock_dict.get(p, 0)
+                if disp > 0:
+                    opciones_prod.append(f"{p} - Disp: {disp} pzas")
+                else:
+                    opciones_prod.append(f"{p} - Sin stock")
+            
             col_p, col_c, col_add = st.columns([4, 1, 1])
             with col_p:
                 prod_sel = st.selectbox("Producto", opciones_prod, key="trab_prod_sel")
@@ -139,17 +150,21 @@ def mostrar(mi_taller):
             with col_add:
                 st.markdown("<br>", unsafe_allow_html=True)
                 if st.button("➕ Agregar", key="trab_btn_add_mat"):
-                    prod_nombre = prod_sel.rsplit(" - Disp:", 1)[0]
+                    prod_nombre = prod_sel.rsplit(" - ", 1)[0]
                     st.session_state["trabajo_materiales_temp"].append({
                         "producto": prod_nombre, "cantidad": cant_mat
                     })
                     st.rerun()
+            
+            if "Sin stock" in prod_sel:
+                st.warning("⚠️ Este producto no tiene stock. Se agregará al trabajo pero el inventario quedará en negativo.")
         else:
-            st.info("No hay productos con stock en esa categoría.")
+            st.info("No hay productos en esa categoría.")
     else:
-        st.info("No hay productos con stock. Puedes crear el trabajo sin material.")
+        st.info("No hay categorías configuradas.")
 
     if st.session_state["trabajo_materiales_temp"]:
+        st.markdown("**Materiales agregados:**")
         st.dataframe(st.session_state["trabajo_materiales_temp"], use_container_width=True)
         if st.button("🗑️ Limpiar material", key="trab_btn_clear_mat"):
             st.session_state["trabajo_materiales_temp"] = []
@@ -217,7 +232,26 @@ def mostrar(mi_taller):
             if estatus == "Terminado" and st.button("📤 Entregar", key=f"ent_{tid}"):
                 cur2 = conn.cursor()
                 cur2.execute("UPDATE trabajos SET estatus = 'Entregado' WHERE id = %s", (tid,))
-                conn.commit(); cur2.close(); st.rerun()
+                
+                # Crear factura automática (En Tránsito)
+                hoy = datetime.now()
+                cur2.execute("""
+                    INSERT INTO facturas (tenant_id, cliente, monto, fecha_emision, fecha_pago, fecha_pago_real, estado, folio_real)
+                    VALUES (%s, %s, %s, %s, %s, NULL, 'En Tránsito (Pendiente de Calidad)', %s)
+                    RETURNING id
+                """, (mi_taller, cli, mo, hoy.strftime("%Y-%m-%d"), hoy.strftime("%Y-%m-%d"), f"TRAB-{tid}"))
+                factura_id = cur2.fetchone()[0]
+                
+                # Detalle de la factura
+                cur2.execute("""
+                    INSERT INTO detalle_facturas (tenant_id, factura_id, concepto, cantidad, precio_unitario, subtotal)
+                    VALUES (%s, %s, %s, 1, %s, %s)
+                """, (mi_taller, factura_id, desc, mo, mo))
+                
+                conn.commit()
+                cur2.close()
+                st.success(f"✅ Trabajo entregado y factura TRAB-{tid} creada (En Tránsito).")
+                st.rerun()
         with col_b4:
             if st.button("📄 PDF", key=f"pdf_{tid}"):
                 cur2 = conn.cursor()
