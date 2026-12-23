@@ -16,6 +16,7 @@ import facturacion
 import historial
 import admin
 import ordenes
+import trabajos
 
 st.set_page_config(page_title="Taller SaaS", page_icon="🏭", layout="wide")
 
@@ -29,14 +30,14 @@ conn = utils.get_db()
 with open('auth_config.yaml') as file:
     config = yaml.load(file, Loader=SafeLoader)
 
-def registrar_taller(username, name, email, password, taller_nombre):
+def registrar_taller(username, name, email, password, taller_nombre, tipo_negocio="taller"):
     hashed_password = stauth.Hasher.hash(password)
     tenant_id = taller_nombre.lower().replace(" ", "_") + "_" + str(int(datetime.now().timestamp()))
     try:
         cursor = conn.cursor()
         cursor.execute(
-            "INSERT INTO usuarios (username, name, email, password, tenant_id, role, estado) VALUES (%s, %s, %s, %s, %s, %s, 'Activo')",
-            (username, name, email, hashed_password, tenant_id, "admin")
+            "INSERT INTO usuarios (username, name, email, password, tenant_id, role, estado, tipo_negocio) VALUES (%s, %s, %s, %s, %s, %s, 'Activo', %s)",
+            (username, name, email, hashed_password, tenant_id, "admin", tipo_negocio)
         )
         conn.commit()
         cursor.close()
@@ -72,7 +73,7 @@ if not st.session_state.get("authentication_status"):
             submit = st.form_submit_button("Entrar")
             if submit:
                 cursor = conn.cursor()
-                cursor.execute("SELECT username, name, password, tenant_id, role, estado FROM usuarios WHERE username = %s", (username,))
+                cursor.execute("SELECT username, name, password, tenant_id, role, estado, tipo_negocio FROM usuarios WHERE username = %s", (username,))
                 user = cursor.fetchone()
                 cursor.close()
                 if user:
@@ -83,6 +84,7 @@ if not st.session_state.get("authentication_status"):
                         st.session_state["name"] = user[1]
                         st.session_state["tenant_id"] = user[3]
                         st.session_state["role"] = user[4]
+                        st.session_state["tipo_negocio"] = user[6] if user[6] else "taller"
                         st.session_state["modo_soporte"] = False
                         st.rerun()
                     else: st.error("Contraseña incorrecta")
@@ -95,6 +97,17 @@ if not st.session_state.get("authentication_status"):
             new_name = st.text_input("Tu nombre completo")
             new_email = st.text_input("Correo electrónico")
             new_taller = st.text_input("Nombre de tu taller")
+            tipo_negocio = st.selectbox(
+                "¿Qué tipo de negocio eres?",
+                ["taller", "herreria", "imprenta", "mecanico", "otro"],
+                format_func=lambda x: {
+                    "taller": "🏭 Taller de submaquila / CNC / soldadura industrial",
+                    "herreria": "🔨 Herrería / Pailería",
+                    "imprenta": "🖨️ Imprenta / Corte láser / Bordados",
+                    "mecanico": "🔧 Taller mecánico (carros / motos)",
+                    "otro": "📦 Otro"
+                }[x]
+            )
             new_password = st.text_input("Contraseña", type="password")
             new_password_confirm = st.text_input("Confirma tu contraseña", type="password")
             submit_registro = st.form_submit_button("Registrar Taller")
@@ -102,7 +115,7 @@ if not st.session_state.get("authentication_status"):
                 if new_password != new_password_confirm: st.error("Las contraseñas no coinciden.")
                 elif len(new_password) < 6: st.error("La contraseña debe tener al menos 6 caracteres.")
                 else:
-                    exito, mensaje = registrar_taller(new_user, new_name, new_email, new_password, new_taller)
+                    exito, mensaje = registrar_taller(new_user, new_name, new_email, new_password, new_taller, tipo_negocio)
                     if exito: st.success(f"✅ ¡Registro exitoso! (ID: {mensaje})")
                     else: st.error(f"❌ {mensaje}")
 
@@ -110,6 +123,7 @@ else:
     username_actual = st.session_state["username"]
     mi_taller = st.session_state["tenant_id"]
     mi_rol = st.session_state["role"]
+    tipo_negocio = st.session_state.get("tipo_negocio", "taller")
     
     # ─── MODO SOPORTE ───
     modo_soporte = st.session_state.get("modo_soporte", False)
@@ -123,6 +137,7 @@ else:
     
     st.sidebar.write(f'Bienvenido, **{st.session_state["name"]}**')
     st.sidebar.caption(f"Rol: {mi_rol.upper()}")
+    st.sidebar.caption(f"Negocio: {tipo_negocio.upper()}")
     if st.sidebar.button("Cerrar Sesión"):
         for key in list(st.session_state.keys()): del st.session_state[key]
         st.rerun()
@@ -194,22 +209,40 @@ else:
         lista_productos_mp = [p[0] for p in productos_db if p[1] == 'MP'] if productos_db else ["Configura tus productos en Catálogos"]
         cursor.close()
 
-        # Definimos las pestañas según el rol
-        if mi_rol == "admin":
-            tabs = dict(zip(
-                ["dashboard","recibir","ordenes","ensamble","entregar","inventario","facturacion","historial","empleados","catalogos","correcciones"],
-                st.tabs(["🏠 Dashboard","📥 Recibir","🧾 Órdenes","🛠️ Ensamble","📤 Entregar","📦 Inventario","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos","🛠️ Correcciones"])
-            ))
-        elif mi_rol == "almacen":
-            tabs = dict(zip(
-                ["recibir","ordenes","ensamble","entregar","inventario","historial"],
-                st.tabs(["📥 Recibir","🧾 Órdenes","🛠️ Ensamble","📤 Entregar","📦 Inventario","📊 Historial"])
-            ))
-        elif mi_rol in ["contador", "calidad"]:
-            tabs = dict(zip(
-                ["dashboard","facturacion","historial"],
-                st.tabs(["🏠 Dashboard","💵 Facturación","📊 Historial"])
-            ))
+        # Pestañas según tipo de negocio y rol
+        if tipo_negocio == "taller":
+            if mi_rol == "admin":
+                tabs = dict(zip(
+                    ["dashboard","recibir","ordenes","ensamble","entregar","inventario","facturacion","historial","empleados","catalogos","correcciones"],
+                    st.tabs(["🏠 Dashboard","📥 Recibir","🧾 Órdenes","🛠️ Ensamble","📤 Entregar","📦 Inventario","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos","🛠️ Correcciones"])
+                ))
+            elif mi_rol == "almacen":
+                tabs = dict(zip(
+                    ["recibir","ordenes","ensamble","entregar","inventario","historial"],
+                    st.tabs(["📥 Recibir","🧾 Órdenes","🛠️ Ensamble","📤 Entregar","📦 Inventario","📊 Historial"])
+                ))
+            elif mi_rol in ["contador", "calidad"]:
+                tabs = dict(zip(
+                    ["dashboard","facturacion","historial"],
+                    st.tabs(["🏠 Dashboard","💵 Facturación","📊 Historial"])
+                ))
+        else:
+            # Modo Oficio (herreria, imprenta, mecanico, otro)
+            if mi_rol == "admin":
+                tabs = dict(zip(
+                    ["dashboard","trabajos","inventario","facturacion","historial","empleados","catalogos","correcciones"],
+                    st.tabs(["🏠 Dashboard","📝 Trabajos","📦 Inventario","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos","🛠️ Correcciones"])
+                ))
+            elif mi_rol == "almacen":
+                tabs = dict(zip(
+                    ["trabajos","inventario","historial"],
+                    st.tabs(["📝 Trabajos","📦 Inventario","📊 Historial"])
+                ))
+            elif mi_rol in ["contador", "calidad"]:
+                tabs = dict(zip(
+                    ["dashboard","facturacion","historial"],
+                    st.tabs(["🏠 Dashboard","💵 Facturación","📊 Historial"])
+                ))
 
         # ─── RENDERIZADO DE MÓDULOS ───
         if "dashboard" in tabs:
@@ -226,6 +259,9 @@ else:
 
         if "entregar" in tabs:
             with tabs["entregar"]: entregar.mostrar(mi_taller, lista_clientes)
+
+        if "trabajos" in tabs:
+            with tabs["trabajos"]: trabajos.mostrar(mi_taller)
 
         if "inventario" in tabs:
             with tabs["inventario"]: inventario.mostrar(mi_taller)
