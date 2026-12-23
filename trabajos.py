@@ -88,6 +88,14 @@ def mostrar(mi_taller):
     """, (mi_taller,))
     productos_stock = cursor.fetchall()
 
+    # Categorías de productos que tienen stock
+    cursor.execute("""
+        SELECT DISTINCT categoria FROM catalogo_productos 
+        WHERE (tenant_id = %s OR es_global = TRUE) AND categoria IS NOT NULL
+        ORDER BY categoria
+    """, (mi_taller,))
+    categorias = [c[0] for c in cursor.fetchall()]
+
     # Clientes
     cursor.execute("SELECT nombre FROM catalogo_clientes WHERE tenant_id = %s ORDER BY nombre", (mi_taller,))
     clientes_db = cursor.fetchall()
@@ -107,21 +115,34 @@ def mostrar(mi_taller):
         precio = st.number_input("¿Cuánto cobras? ($)", min_value=0.0, value=0.0, step=50.0, key="trab_precio")
 
     st.markdown("#### Material a usar (opcional)")
-    if productos_stock:
-        opciones_prod = [f"{p[0]} - Disp: {p[1]} pzas" for p in productos_stock]
-        col_p, col_c, col_add = st.columns([4, 1, 1])
-        with col_p:
-            prod_sel = st.selectbox("Producto", opciones_prod, key="trab_prod_sel")
-        with col_c:
-            cant_mat = st.number_input("Cantidad", min_value=1, value=1, key="trab_cant_mat")
-        with col_add:
-            st.markdown("<br>", unsafe_allow_html=True)
-            if st.button("➕ Agregar", key="trab_btn_add_mat"):
-                prod_nombre = prod_sel.rsplit(" - Disp:", 1)[0]
-                st.session_state["trabajo_materiales_temp"].append({
-                    "producto": prod_nombre, "cantidad": cant_mat
-                })
-                st.rerun()
+    if productos_stock and categorias:
+        categoria_sel = st.selectbox("Categoría", categorias, key="trab_cat")
+        
+        # Filtrar productos de esa categoría que tengan stock
+        prods_cat = [p for p in productos_stock if any(
+            p[0] in [x[0] for x in cursor.execute(
+                "SELECT nombre FROM catalogo_productos WHERE (tenant_id = %s OR es_global = TRUE) AND categoria = %s",
+                (mi_taller, categoria_sel)
+            ).fetchall()]
+        )]
+        
+        if prods_cat:
+            opciones_prod = [f"{p[0]} - Disp: {p[1]} pzas" for p in prods_cat]
+            col_p, col_c, col_add = st.columns([4, 1, 1])
+            with col_p:
+                prod_sel = st.selectbox("Producto", opciones_prod, key="trab_prod_sel")
+            with col_c:
+                cant_mat = st.number_input("Cantidad", min_value=1, value=1, key="trab_cant_mat")
+            with col_add:
+                st.markdown("<br>", unsafe_allow_html=True)
+                if st.button("➕ Agregar", key="trab_btn_add_mat"):
+                    prod_nombre = prod_sel.rsplit(" - Disp:", 1)[0]
+                    st.session_state["trabajo_materiales_temp"].append({
+                        "producto": prod_nombre, "cantidad": cant_mat
+                    })
+                    st.rerun()
+        else:
+            st.info("No hay productos con stock en esa categoría.")
     else:
         st.info("No hay productos con stock. Puedes crear el trabajo sin material.")
 
