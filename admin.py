@@ -149,7 +149,7 @@ def mostrar_catalogos(mi_taller, tipo_negocio="taller"):
             with st.form("form_producto_oficio", clear_on_submit=True):
                 nombre_prod = st.text_input("Nombre del producto (Ej. Solera 1/4 x 2\")")
                 tipo_prod = st.selectbox("Tipo", ["MP", "PT", "Insumo"])
-                categoria_prod = st.selectbox("Categoría", ["Aceros y perfiles", "Láminas", "Consumibles", "Otros"])
+                categoria_prod = st.selectbox("Categoría", ["Aceros y perfiles", "Láminas", "Consumibles", "Perfiles Tubulares", "Perfiles para Puertas", "Vigas y Canales", "Otros"])
                 guardar_prod = st.form_submit_button("➕ Agregar Producto propio")
                 if guardar_prod and nombre_prod:
                     cursor = conn.cursor()
