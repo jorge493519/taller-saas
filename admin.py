@@ -8,21 +8,19 @@ from utils import get_db
 LIMITES_PLAN = {
     "basico": 10,
     "intermedio": 50,
-    "alto": 999999,  # ilimitado
+    "alto": 999999,
 }
 
 def mostrar_empleados(mi_taller):
     st.subheader("👥 Gestión de Empleados")
     conn = get_db()
     
-    # Leer el plan del tenant (default: basico)
     cursor = conn.cursor()
     cursor.execute("SELECT plan FROM usuarios WHERE tenant_id = %s AND role = 'admin' LIMIT 1", (mi_taller,))
     row_plan = cursor.fetchone()
     plan_actual = row_plan[0] if row_plan and row_plan[0] else "basico"
     limite = LIMITES_PLAN.get(plan_actual, 10)
     
-    # Contar usuarios actuales (incluyendo al dueño)
     cursor.execute("SELECT COUNT(*) FROM usuarios WHERE tenant_id = %s", (mi_taller,))
     usuarios_actuales = cursor.fetchone()[0]
     cursor.close()
@@ -125,36 +123,92 @@ def mostrar_catalogos(mi_taller, tipo_negocio="taller"):
                     conn.commit()
                     cursor.close()
                     st.success("✅ Producto agregado."); st.rerun()
+            
+            st.markdown("**Productos actuales:**")
+            cursor = conn.cursor()
+            cursor.execute("SELECT id, nombre, tipo FROM catalogo_productos WHERE tenant_id = %s", (mi_taller,))
+            productos = cursor.fetchall()
+            cursor.close()
+            
+            if productos:
+                for p in productos:
+                    col_nombre, col_borrar = st.columns([3, 1])
+                    with col_nombre: st.text(f"📦 {p[1]} ({p[2]})")
+                    with col_borrar:
+                        if st.button("🗑️", key=f"del_prod_{p[0]}"):
+                            cursor = conn.cursor()
+                            cursor.execute("DELETE FROM catalogo_productos WHERE id = %s AND tenant_id = %s", (p[0], mi_taller))
+                            conn.commit()
+                            cursor.close()
+                            st.success(f"✅ Producto borrado."); st.rerun()
         else:
+            # Modo Oficio: catálogo global + productos propios
             st.markdown("### Productos / Insumos")
-            with st.form("form_producto", clear_on_submit=True):
-                nombre_completo = st.text_input("Nombre del producto (Ej. Solera 1/4 x 2\")")
+            
+            # Formulario para agregar producto propio
+            with st.form("form_producto_oficio", clear_on_submit=True):
+                nombre_prod = st.text_input("Nombre del producto (Ej. Solera 1/4 x 2\")")
                 tipo_prod = st.selectbox("Tipo", ["MP", "PT", "Insumo"])
-                guardar_prod = st.form_submit_button("➕ Agregar Producto")
-                if guardar_prod and nombre_completo:
+                categoria_prod = st.selectbox("Categoría", ["Aceros y perfiles", "Láminas", "Consumibles", "Otros"])
+                guardar_prod = st.form_submit_button("➕ Agregar Producto propio")
+                if guardar_prod and nombre_prod:
                     cursor = conn.cursor()
-                    cursor.execute("INSERT INTO catalogo_productos (tenant_id, nombre, tipo) VALUES (%s,%s,%s)", (mi_taller, nombre_completo, tipo_prod))
+                    cursor.execute(
+                        "INSERT INTO catalogo_productos (tenant_id, nombre, tipo, es_global, categoria) VALUES (%s, %s, %s, FALSE, %s)",
+                        (mi_taller, nombre_prod, tipo_prod, categoria_prod)
+                    )
                     conn.commit()
                     cursor.close()
                     st.success("✅ Producto agregado."); st.rerun()
-        
-        st.markdown("**Productos actuales:**")
-        cursor = conn.cursor()
-        cursor.execute("SELECT id, nombre, tipo FROM catalogo_productos WHERE tenant_id = %s", (mi_taller,))
-        productos = cursor.fetchall()
-        cursor.close()
-        
-        if productos:
-            for p in productos:
-                col_nombre, col_borrar = st.columns([3, 1])
-                with col_nombre: st.text(f"📦 {p[1]} ({p[2]})")
-                with col_borrar:
-                    if st.button("🗑️", key=f"del_prod_{p[0]}"):
-                        cursor = conn.cursor()
-                        cursor.execute("DELETE FROM catalogo_productos WHERE id = %s AND tenant_id = %s", (p[0], mi_taller))
-                        conn.commit()
-                        cursor.close()
-                        st.success(f"✅ Producto borrado."); st.rerun()
+            
+            # Mostrar globales agrupados por categoría
+            st.markdown("**Productos globales (base):**")
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT nombre, categoria FROM catalogo_productos 
+                WHERE es_global = TRUE ORDER BY categoria, nombre
+            """)
+            globales = cursor.fetchall()
+            cursor.close()
+            
+            if globales:
+                categorias = {}
+                for g in globales:
+                    cat = g[1] or "Otros"
+                    if cat not in categorias:
+                        categorias[cat] = []
+                    categorias[cat].append(g[0])
+                
+                for cat, prods in categorias.items():
+                    st.markdown(f"🔹 **{cat}**")
+                    for prod in prods:
+                        st.text(f"   • {prod}")
+            else:
+                st.caption("No hay productos globales.")
+            
+            # Mostrar productos propios del taller
+            st.markdown("**Productos propios:**")
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT id, nombre, tipo, categoria FROM catalogo_productos WHERE tenant_id = %s AND (es_global = FALSE OR es_global IS NULL)",
+                (mi_taller,)
+            )
+            propios = cursor.fetchall()
+            cursor.close()
+            
+            if propios:
+                for p in propios:
+                    col_nombre, col_borrar = st.columns([3, 1])
+                    with col_nombre: st.text(f"📦 {p[1]} ({p[2]}) - {p[3] or 'Sin categoría'}")
+                    with col_borrar:
+                        if st.button("🗑️", key=f"del_prod_{p[0]}"):
+                            cursor = conn.cursor()
+                            cursor.execute("DELETE FROM catalogo_productos WHERE id = %s AND tenant_id = %s", (p[0], mi_taller))
+                            conn.commit()
+                            cursor.close()
+                            st.success(f"✅ Producto borrado."); st.rerun()
+            else:
+                st.caption("Aún no has agregado productos propios.")
 
 
 def mostrar_correcciones(mi_taller):
