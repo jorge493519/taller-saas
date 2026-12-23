@@ -29,7 +29,9 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller):
     c.drawString(50, y, f"Descripcion: {trabajo.get('descripcion', '')}"); y -= 18
     c.drawString(50, y, f"Cantidad: {trabajo.get('cantidad', 1)}"); y -= 18
     c.drawString(50, y, f"Fecha entrega: {trabajo.get('fecha_entrega', '')}"); y -= 18
-    c.drawString(50, y, f"Precio: ${trabajo.get('precio', 0):,.2f}"); y -= 30
+    c.drawString(50, y, f"Precio total: ${trabajo.get('precio', 0):,.2f}"); y -= 18
+    c.drawString(50, y, f"Anticipo: ${trabajo.get('anticipo', 0):,.2f}"); y -= 18
+    c.drawString(50, y, f"Saldo pendiente: ${trabajo.get('precio', 0) - trabajo.get('anticipo', 0):,.2f}"); y -= 30
 
     if materiales:
         c.setFont("Helvetica-Bold", 12)
@@ -76,7 +78,7 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller):
 
 def mostrar(mi_taller):
     st.subheader("📝 Trabajos")
-    st.caption("Registra trabajos simples: cliente, descripción, fecha, precio y material opcional.")
+    st.caption("Registra trabajos simples: cliente, descripción, fecha, precio, anticipo y material opcional.")
 
     conn = get_db()
     cursor = conn.cursor()
@@ -116,6 +118,11 @@ def mostrar(mi_taller):
     with col2:
         fecha_entrega = st.date_input("¿Para cuándo?", key="trab_fecha")
         precio = st.number_input("¿Cuánto cobras? ($)", min_value=0.0, value=0.0, step=50.0, key="trab_precio")
+
+    # Anticipo
+    anticipo = st.number_input("Anticipo recibido ($)", min_value=0.0, value=0.0, step=50.0, key="trab_anticipo")
+    saldo_pendiente = precio - anticipo
+    st.info(f"💰 Saldo pendiente: **${saldo_pendiente:,.2f}** (Total: ${precio:,.2f} - Anticipo: ${anticipo:,.2f})")
 
     st.markdown("#### Material a usar (opcional)")
     if categorias:
@@ -175,10 +182,10 @@ def mostrar(mi_taller):
             st.error("❌ Escribe la descripción del trabajo.")
         else:
             cursor.execute("""
-                INSERT INTO trabajos (tenant_id, cliente, descripcion, cantidad, fecha_entrega, material_cliente, mano_obra, notas, estatus)
-                VALUES (%s, %s, %s, 1, %s, FALSE, %s, %s, 'Pendiente')
+                INSERT INTO trabajos (tenant_id, cliente, descripcion, cantidad, fecha_entrega, material_cliente, mano_obra, anticipo, notas, estatus)
+                VALUES (%s, %s, %s, 1, %s, FALSE, %s, %s, %s, 'Pendiente')
                 RETURNING id
-            """, (mi_taller, cliente, descripcion, fecha_entrega.strftime("%Y-%m-%d"), precio, notas))
+            """, (mi_taller, cliente, descripcion, fecha_entrega.strftime("%Y-%m-%d"), precio, anticipo, notas))
             trabajo_id = cursor.fetchone()[0]
 
             for m in st.session_state["trabajo_materiales_temp"]:
@@ -191,30 +198,34 @@ def mostrar(mi_taller):
                     VALUES (%s, %s, '', '', %s, %s)
                 """, (mi_taller, m["producto"], -m["cantidad"], datetime.now().isoformat()))
 
-            # Crear factura automática (En Tránsito) para que aparezca en Por Cobrar
-            hoy = datetime.now()
-            cursor.execute("""
-                INSERT INTO facturas (tenant_id, cliente, monto, fecha_emision, fecha_pago, fecha_pago_real, estado, folio_real)
-                VALUES (%s, %s, %s, %s, %s, NULL, 'En Tránsito (Pendiente de Calidad)', %s)
-                RETURNING id
-            """, (mi_taller, cliente, precio, hoy.strftime("%Y-%m-%d"), hoy.strftime("%Y-%m-%d"), f"TRAB-{trabajo_id}"))
-            factura_id = cursor.fetchone()[0]
+            # Crear factura automática (En Tránsito) por el SALDO PENDIENTE
+            if saldo_pendiente > 0:
+                hoy = datetime.now()
+                cursor.execute("""
+                    INSERT INTO facturas (tenant_id, cliente, monto, fecha_emision, fecha_pago, fecha_pago_real, estado, folio_real)
+                    VALUES (%s, %s, %s, %s, %s, NULL, 'En Tránsito (Pendiente de Calidad)', %s)
+                    RETURNING id
+                """, (mi_taller, cliente, saldo_pendiente, hoy.strftime("%Y-%m-%d"), hoy.strftime("%Y-%m-%d"), f"TRAB-{trabajo_id}"))
+                factura_id = cursor.fetchone()[0]
 
-            cursor.execute("""
-                INSERT INTO detalle_facturas (tenant_id, factura_id, concepto, cantidad, precio_unitario, subtotal)
-                VALUES (%s, %s, %s, 1, %s, %s)
-            """, (mi_taller, factura_id, descripcion, precio, precio))
+                cursor.execute("""
+                    INSERT INTO detalle_facturas (tenant_id, factura_id, concepto, cantidad, precio_unitario, subtotal)
+                    VALUES (%s, %s, %s, 1, %s, %s)
+                """, (mi_taller, factura_id, descripcion, saldo_pendiente, saldo_pendiente))
 
             conn.commit()
             st.session_state["trabajo_materiales_temp"] = []
-            st.success(f"✅ Trabajo guardado (ID {trabajo_id}) y factura TRAB-{trabajo_id} creada (En Tránsito).")
+            if saldo_pendiente > 0:
+                st.success(f"✅ Trabajo guardado (ID {trabajo_id}) y factura TRAB-{trabajo_id} creada por saldo pendiente ${saldo_pendiente:,.2f}.")
+            else:
+                st.success(f"✅ Trabajo guardado (ID {trabajo_id}). Pagado en su totalidad (anticipo = total).")
             st.rerun()
 
     st.divider()
     st.markdown("### 📋 Trabajos registrados")
 
     cursor.execute("""
-        SELECT id, cliente, descripcion, cantidad, fecha_entrega, material_cliente, mano_obra, notas, estatus, creado_en
+        SELECT id, cliente, descripcion, cantidad, fecha_entrega, material_cliente, mano_obra, anticipo, notas, estatus, creado_en
         FROM trabajos WHERE tenant_id = %s ORDER BY id DESC
     """, (mi_taller,))
     trabajos = cursor.fetchall()
@@ -225,9 +236,10 @@ def mostrar(mi_taller):
         return
 
     for t in trabajos:
-        tid, cli, desc, cant, f_ent, mat_cli, mo, notas, estatus, creado = t
+        tid, cli, desc, cant, f_ent, mat_cli, mo, anticipo, notas, estatus, creado = t
         icono = "🟡" if estatus == "Pendiente" else ("🔵" if estatus == "En proceso" else ("🟢" if estatus == "Terminado" else "📤"))
-        st.markdown(f"**{icono} Trabajo #{tid}** - {cli} | {desc} | Entrega: {f_ent} | ${mo:,.2f} | {estatus}")
+        saldo = mo - anticipo
+        st.markdown(f"**{icono} Trabajo #{tid}** - {cli} | {desc} | Entrega: {f_ent} | Total: ${mo:,.2f} | Anticipo: ${anticipo:,.2f} | Saldo: ${saldo:,.2f} | {estatus}")
 
         col_b1, col_b2, col_b3, col_b4 = st.columns(4)
         with col_b1:
@@ -253,7 +265,7 @@ def mostrar(mi_taller):
                 cur2.close()
                 trabajo_dict = {
                     "id": tid, "cliente": cli, "descripcion": desc, "cantidad": cant,
-                    "fecha_entrega": f_ent, "precio": mo,
+                    "fecha_entrega": f_ent, "precio": mo, "anticipo": anticipo,
                     "notas": notas, "creado_en": str(creado)
                 }
                 pdf = generar_pdf_trabajo(trabajo_dict, mats, mi_taller)
