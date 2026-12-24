@@ -28,20 +28,28 @@ conn = utils.get_db()
 with open('auth_config.yaml') as file:
     config = yaml.load(file, Loader=SafeLoader)
 
+TIPOS_NEGOCIO = {
+    "taller": "🏭 Taller de submaquila / CNC / soldadura industrial",
+    "herreria": "🔨 Herrería / Pailería",
+    "imprenta": "🖨️ Imprenta / Corte láser / Bordados",
+    "mecanico": "🔧 Taller mecánico (carros / motos)",
+    "otro": "📦 Otro"
+}
+
 def generar_clave():
     """Genera una clave tipo TALLER-XXXX-XXXX"""
     parte1 = secrets.token_hex(2).upper()
     parte2 = secrets.token_hex(2).upper()
     return f"TALLER-{parte1}-{parte2}"
 
-def registrar_taller(username, name, email, password, taller_nombre, tipo_negocio, clave_acceso):
+def registrar_taller(username, name, email, password, taller_nombre, clave_acceso):
     hashed_password = stauth.Hasher.hash(password)
     tenant_id = taller_nombre.lower().replace(" ", "_") + "_" + str(int(datetime.now().timestamp()))
     try:
         cursor = conn.cursor()
         # Validar clave
         cursor.execute("""
-            SELECT id, estado, fecha_expiracion FROM claves_acceso
+            SELECT id, estado, fecha_expiracion, tipo_negocio FROM claves_acceso
             WHERE clave = %s
         """, (clave_acceso.strip().upper(),))
         clave_row = cursor.fetchone()
@@ -51,12 +59,13 @@ def registrar_taller(username, name, email, password, taller_nombre, tipo_negoci
         if clave_row[1] != "disponible":
             cursor.close()
             return False, f"Esta clave ya fue usada o no está disponible (estado: {clave_row[1]})."
-        # (Opcional) validar expiración si tuviera
         if clave_row[2] is not None and clave_row[2] < datetime.now():
             cursor.close()
             return False, "Esta clave de acceso expiró."
 
-        # Crear usuario
+        tipo_negocio = clave_row[3] if clave_row[3] else "herreria"
+
+        # Crear usuario con el tipo_negocio de la clave
         cursor.execute(
             "INSERT INTO usuarios (username, name, email, password, tenant_id, role, estado, tipo_negocio) VALUES (%s, %s, %s, %s, %s, %s, 'Activo', %s)",
             (username, name, email, hashed_password, tenant_id, "admin", tipo_negocio)
@@ -127,17 +136,6 @@ if not st.session_state.get("authentication_status"):
             new_name = st.text_input("Tu nombre completo")
             new_email = st.text_input("Correo electrónico")
             new_taller = st.text_input("Nombre de tu taller")
-            tipo_negocio = st.selectbox(
-                "¿Qué tipo de negocio eres?",
-                ["taller", "herreria", "imprenta", "mecanico", "otro"],
-                format_func=lambda x: {
-                    "taller": "🏭 Taller de submaquila / CNC / soldadura industrial",
-                    "herreria": "🔨 Herrería / Pailería",
-                    "imprenta": "🖨️ Imprenta / Corte láser / Bordados",
-                    "mecanico": "🔧 Taller mecánico (carros / motos)",
-                    "otro": "📦 Otro"
-                }[x]
-            )
             new_password = st.text_input("Contraseña", type="password")
             new_password_confirm = st.text_input("Confirma tu contraseña", type="password")
             submit_registro = st.form_submit_button("Registrar Taller")
@@ -147,7 +145,7 @@ if not st.session_state.get("authentication_status"):
                 elif new_password != new_password_confirm: st.error("Las contraseñas no coinciden.")
                 elif len(new_password) < 6: st.error("La contraseña debe tener al menos 6 caracteres.")
                 else:
-                    exito, mensaje = registrar_taller(new_user, new_name, new_email, new_password, new_taller, tipo_negocio, clave_input)
+                    exito, mensaje = registrar_taller(new_user, new_name, new_email, new_password, new_taller, clave_input)
                     if exito: st.success(f"✅ ¡Registro exitoso! (ID: {mensaje})")
                     else: st.error(f"❌ {mensaje}")
 
@@ -231,16 +229,22 @@ else:
 
         with tabs["claves"]:
             st.subheader("🔑 Gestión de Claves de Acceso")
-            st.caption("Genera claves y envíalas por WhatsApp. El cliente las usa para registrarse.")
+            st.caption("Genera claves y envíalas por WhatsApp. El cliente las usa para registrarse. El tipo de negocio lo define la clave.")
 
             # Generar nueva clave
             with st.form("form_gen_clave", clear_on_submit=True):
-                col_g1, col_g2, col_g3 = st.columns([2, 2, 1])
+                col_g1, col_g2, col_g3, col_g4 = st.columns([2, 2, 2, 1])
                 with col_g1:
                     canal = st.selectbox("Canal", ["directo", "el_polaco", "otro"])
                 with col_g2:
-                    notas = st.text_input("Notas (opcional)")
+                    tipo_clave = st.selectbox(
+                        "Tipo de negocio de esta clave",
+                        list(TIPOS_NEGOCIO.keys()),
+                        format_func=lambda x: TIPOS_NEGOCIO[x]
+                    )
                 with col_g3:
+                    notas = st.text_input("Notas (opcional)")
+                with col_g4:
                     dias_exp = st.number_input("Días exp.", min_value=0, value=0, step=1,
                                                help="0 = sin expiración")
                 gen = st.form_submit_button("➕ Generar clave", type="primary")
@@ -250,12 +254,12 @@ else:
                     try:
                         cursor = conn.cursor()
                         cursor.execute("""
-                            INSERT INTO claves_acceso (clave, estado, canal, notas, fecha_expiracion)
-                            VALUES (%s, 'disponible', %s, %s, %s)
-                        """, (nueva_clave, canal, notas, fecha_exp))
+                            INSERT INTO claves_acceso (clave, estado, canal, notas, tipo_negocio, fecha_expiracion)
+                            VALUES (%s, 'disponible', %s, %s, %s, %s)
+                        """, (nueva_clave, canal, notas, tipo_clave, fecha_exp))
                         conn.commit()
                         cursor.close()
-                        st.success(f"✅ Clave generada: `{nueva_clave}`")
+                        st.success(f"✅ Clave generada para {TIPOS_NEGOCIO[tipo_clave]}:")
                         st.code(nueva_clave)
                     except Exception as e:
                         conn.rollback()
@@ -265,7 +269,7 @@ else:
             st.markdown("### Claves actuales")
             cursor = conn.cursor()
             cursor.execute("""
-                SELECT id, clave, estado, tenant_id, canal, notas, fecha_creacion, fecha_expiracion, fecha_uso
+                SELECT id, clave, estado, tenant_id, canal, notas, tipo_negocio, fecha_creacion, fecha_expiracion, fecha_uso
                 FROM claves_acceso ORDER BY id DESC LIMIT 100
             """)
             claves = cursor.fetchall()
@@ -273,7 +277,13 @@ else:
             if claves:
                 for c in claves:
                     estado_icon = "🟢" if c[2] == "disponible" else ("🔴" if c[2] == "usada" else "⚪")
-                    st.markdown(f"{estado_icon} **`{c[1]}`** | Estado: {c[2]} | Canal: {c[4] or '-'} | Tenant: `{c[3] or '-'}` | Notas: {c[5] or '-'} | Creada: {str(c[6])[:16]}" + (f" | Expira: {str(c[7])[:16]}" if c[7] else "") + (f" | Usada: {str(c[8])[:16]}" if c[8] else ""))
+                    tipo_label = TIPOS_NEGOCIO.get(c[6] or "herreria", c[6])
+                    st.markdown(
+                        f"{estado_icon} **`{c[1]}`** | Estado: {c[2]} | Tipo: {tipo_label} | Canal: {c[4] or '-'} | "
+                        f"Tenant: `{c[3] or '-'}` | Notas: {c[5] or '-'} | Creada: {str(c[7])[:16]}"
+                        + (f" | Expira: {str(c[8])[:16]}" if c[8] else "")
+                        + (f" | Usada: {str(c[9])[:16]}" if c[9] else "")
+                    )
                     if c[2] == "disponible":
                         if st.button("🗑️ Eliminar", key=f"del_clave_{c[0]}"):
                             cur2 = conn.cursor()
