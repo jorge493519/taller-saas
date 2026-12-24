@@ -3,6 +3,8 @@ import streamlit as st
 from datetime import datetime
 from utils import get_db
 
+UNIDAD_LABEL = {"pza": "pza", "m": "m", "m2": "m²"}
+
 def mostrar(mi_taller, lista_productos_mp, tipo_negocio="taller"):
     conn = get_db()
     cursor = conn.cursor()
@@ -54,7 +56,7 @@ def mostrar(mi_taller, lista_productos_mp, tipo_negocio="taller"):
                     else:
                         st.error("❌ Formato no válido")
     else:
-        # Modo Oficio: dos selectores (Categoría → Producto) - Fuera del form para que se actualice
+        # Modo Oficio: dos selectores (Categoría → Producto)
         st.subheader("📥 Recibir material")
         
         # Obtener categorías disponibles (globales filtradas por tipo_negocio + propias)
@@ -74,35 +76,43 @@ def mostrar(mi_taller, lista_productos_mp, tipo_negocio="taller"):
         # Selector de categoría FUERA del form
         categoria_sel = st.selectbox("Categoría", categorias, key="rec_cat")
         
-        # Productos de esa categoría (globales filtradas por tipo_negocio + propias)
+        # Productos de esa categoría (con su unidad)
         cursor.execute("""
-            SELECT nombre FROM catalogo_productos 
+            SELECT nombre, unidad FROM catalogo_productos 
             WHERE (tenant_id = %s OR (es_global = TRUE AND tipo_negocio = %s)) 
             AND categoria = %s 
             AND tipo = 'MP'
             ORDER BY nombre
         """, (mi_taller, tipo_negocio, categoria_sel))
-        productos_cat = [p[0] for p in cursor.fetchall()]
+        productos_cat = cursor.fetchall()
         
         if not productos_cat:
             st.warning(f"No hay productos de tipo MP en {categoria_sel}.")
             cursor.close()
             return
         
+        prods_dict = {p[0]: (p[1] or "pza") for p in productos_cat}
+        prod = st.selectbox("Producto", list(prods_dict.keys()), key="rec_prod")
+        unidad = prods_dict[prod]
+        label_u = UNIDAD_LABEL.get(unidad, unidad)
+        
         with st.form("form_recibir_oficio", clear_on_submit=True):
-            prod = st.selectbox("Producto", productos_cat, key="rec_prod")
-            cant = st.number_input("Cantidad", min_value=1, value=1, key="rec_cant")
+            cant = st.number_input(f"Cantidad ({label_u})", min_value=0.0, value=1.0, step=0.5, key="rec_cant")
+            nota = st.text_input("Nota (opcional) — ej. Rollo 100m, sobrante trabajo #5", key="rec_nota")
             guardar = st.form_submit_button("💾 Guardar", type="primary")
         
         cursor.close()
         
         if guardar:
-            cursor = conn.cursor()
-            cursor.execute(
-                "INSERT INTO recepciones (tenant_id, producto, lote, batch_proveedor, cantidad, fecha) VALUES (%s, %s, '', '', %s, %s)", 
-                (mi_taller, prod, cant, datetime.now().isoformat())
-            )
-            conn.commit()
-            cursor.close()
-            st.success("✅ Material recibido")
-            st.balloons()
+            if cant <= 0:
+                st.warning("⚠️ La cantidad debe ser mayor a 0.")
+            else:
+                cursor = conn.cursor()
+                cursor.execute(
+                    "INSERT INTO recepciones (tenant_id, producto, lote, batch_proveedor, cantidad, fecha, unidad, nota) VALUES (%s, %s, '', '', %s, %s, %s, %s)", 
+                    (mi_taller, prod, cant, datetime.now().isoformat(), unidad, nota)
+                )
+                conn.commit()
+                cursor.close()
+                st.success(f"✅ Material recibido: {cant} {label_u} de {prod}")
+                st.balloons()
