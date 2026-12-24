@@ -83,6 +83,11 @@ def mostrar(mi_taller):
     conn = get_db()
     cursor = conn.cursor()
 
+    # Obtener tipo_negocio del usuario actual
+    cursor.execute("SELECT tipo_negocio FROM usuarios WHERE tenant_id = %s LIMIT 1", (mi_taller,))
+    row_tipo = cursor.fetchone()
+    tipo_negocio = row_tipo[0] if row_tipo and row_tipo[0] else "herreria"
+
     # Productos con stock > 0
     cursor.execute("""
         SELECT producto, SUM(cantidad) as disponible
@@ -93,12 +98,13 @@ def mostrar(mi_taller):
     """, (mi_taller,))
     productos_stock = cursor.fetchall()
 
-    # Categorías
+    # Categorías (globales filtradas por tipo_negocio + propias)
     cursor.execute("""
         SELECT DISTINCT categoria FROM catalogo_productos 
-        WHERE (tenant_id = %s OR es_global = TRUE) AND categoria IS NOT NULL
+        WHERE (tenant_id = %s OR (es_global = TRUE AND tipo_negocio = %s)) 
+        AND categoria IS NOT NULL
         ORDER BY categoria
-    """, (mi_taller,))
+    """, (mi_taller, tipo_negocio))
     categorias = [c[0] for c in cursor.fetchall()]
 
     # Clientes
@@ -130,10 +136,10 @@ def mostrar(mi_taller):
         
         cursor.execute("""
             SELECT nombre FROM catalogo_productos 
-            WHERE (tenant_id = %s OR es_global = TRUE) 
+            WHERE (tenant_id = %s OR (es_global = TRUE AND tipo_negocio = %s)) 
             AND categoria = %s
             ORDER BY nombre
-        """, (mi_taller, categoria_sel))
+        """, (mi_taller, tipo_negocio, categoria_sel))
         prods_cat = [p[0] for p in cursor.fetchall()]
         
         if prods_cat:
