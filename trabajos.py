@@ -6,6 +6,7 @@ import io
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import letter
 
+UNIDAD_LABEL = {"pza": "pza", "m": "m", "m2": "m²"}
 
 def generar_pdf_trabajo(trabajo, materiales, nombre_taller):
     buffer = io.BytesIO()
@@ -38,15 +39,18 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller):
         c.drawString(50, y, "MATERIAL A USAR"); y -= 20
         c.setFont("Helvetica", 10)
         c.drawString(50, y, "Producto")
-        c.drawString(450, y, "Cant.")
+        c.drawString(400, y, "Cant.")
+        c.drawString(480, y, "Unidad")
         y -= 5
         c.line(50, y, 550, y)
         y -= 15
         for m in materiales:
-            prod = str(m[0])[:50]
+            prod = str(m[0])[:45]
             cant = m[1]
+            uni = UNIDAD_LABEL.get(m[2] if len(m) > 2 else "pza", "pza")
             c.drawString(50, y, prod)
-            c.drawString(450, y, str(cant))
+            c.drawString(400, y, str(cant))
+            c.drawString(480, y, uni)
             y -= 15
         y -= 10
     else:
@@ -130,149 +134,4 @@ def mostrar(mi_taller):
     saldo_pendiente = precio - anticipo
     st.info(f"💰 Saldo pendiente: **${saldo_pendiente:,.2f}** (Total: ${precio:,.2f} - Anticipo: ${anticipo:,.2f})")
 
-    st.markdown("#### Material a usar (opcional)")
-    if categorias:
-        categoria_sel = st.selectbox("Categoría", categorias, key="trab_cat")
-        
-        cursor.execute("""
-            SELECT nombre FROM catalogo_productos 
-            WHERE (tenant_id = %s OR (es_global = TRUE AND tipo_negocio = %s)) 
-            AND categoria = %s
-            ORDER BY nombre
-        """, (mi_taller, tipo_negocio, categoria_sel))
-        prods_cat = [p[0] for p in cursor.fetchall()]
-        
-        if prods_cat:
-            stock_dict = {p[0]: p[1] for p in productos_stock}
-            
-            opciones_prod = []
-            for p in prods_cat:
-                disp = stock_dict.get(p, 0)
-                if disp > 0:
-                    opciones_prod.append(f"{p} - Disp: {disp} pzas")
-                else:
-                    opciones_prod.append(f"{p} - Sin stock")
-            
-            col_p, col_c, col_add = st.columns([4, 1, 1])
-            with col_p:
-                prod_sel = st.selectbox("Producto", opciones_prod, key="trab_prod_sel")
-            with col_c:
-                cant_mat = st.number_input("Cantidad", min_value=1, value=1, key="trab_cant_mat")
-            with col_add:
-                st.markdown("<br>", unsafe_allow_html=True)
-                if st.button("➕ Agregar", key="trab_btn_add_mat"):
-                    prod_nombre = prod_sel.rsplit(" - ", 1)[0]
-                    st.session_state["trabajo_materiales_temp"].append({
-                        "producto": prod_nombre, "cantidad": cant_mat
-                    })
-                    st.rerun()
-            
-            if "Sin stock" in prod_sel:
-                st.warning("⚠️ Este producto no tiene stock. Se agregará al trabajo pero el inventario quedará en negativo.")
-        else:
-            st.info("No hay productos en esa categoría.")
-    else:
-        st.info("No hay categorías configuradas.")
-
-    if st.session_state["trabajo_materiales_temp"]:
-        st.markdown("**Materiales agregados:**")
-        st.dataframe(st.session_state["trabajo_materiales_temp"], use_container_width=True)
-        if st.button("🗑️ Limpiar material", key="trab_btn_clear_mat"):
-            st.session_state["trabajo_materiales_temp"] = []
-            st.rerun()
-
-    notas = st.text_area("Notas (opcional)", key="trab_notas")
-
-    if st.button("💾 Guardar trabajo", type="primary", key="trab_btn_save"):
-        if not descripcion:
-            st.error("❌ Escribe la descripción del trabajo.")
-        else:
-            cursor.execute("""
-                INSERT INTO trabajos (tenant_id, cliente, descripcion, cantidad, fecha_entrega, material_cliente, mano_obra, anticipo, notas, estatus)
-                VALUES (%s, %s, %s, 1, %s, FALSE, %s, %s, %s, 'Pendiente')
-                RETURNING id
-            """, (mi_taller, cliente, descripcion, fecha_entrega.strftime("%Y-%m-%d"), precio, anticipo, notas))
-            trabajo_id = cursor.fetchone()[0]
-
-            for m in st.session_state["trabajo_materiales_temp"]:
-                cursor.execute("""
-                    INSERT INTO trabajo_materiales (trabajo_id, producto, lote, batch, cantidad)
-                    VALUES (%s, %s, '', '', %s)
-                """, (trabajo_id, m["producto"], m["cantidad"]))
-                cursor.execute("""
-                    INSERT INTO recepciones (tenant_id, producto, lote, batch_proveedor, cantidad, fecha)
-                    VALUES (%s, %s, '', '', %s, %s)
-                """, (mi_taller, m["producto"], -m["cantidad"], datetime.now().isoformat()))
-
-            # Crear factura automática (En Tránsito) por el SALDO PENDIENTE
-            if saldo_pendiente > 0:
-                hoy = datetime.now()
-                cursor.execute("""
-                    INSERT INTO facturas (tenant_id, cliente, monto, fecha_emision, fecha_pago, fecha_pago_real, estado, folio_real)
-                    VALUES (%s, %s, %s, %s, %s, NULL, 'En Tránsito (Pendiente de Calidad)', %s)
-                    RETURNING id
-                """, (mi_taller, cliente, saldo_pendiente, hoy.strftime("%Y-%m-%d"), hoy.strftime("%Y-%m-%d"), f"TRAB-{trabajo_id}"))
-                factura_id = cursor.fetchone()[0]
-
-                cursor.execute("""
-                    INSERT INTO detalle_facturas (tenant_id, factura_id, concepto, cantidad, precio_unitario, subtotal)
-                    VALUES (%s, %s, %s, 1, %s, %s)
-                """, (mi_taller, factura_id, descripcion, saldo_pendiente, saldo_pendiente))
-
-            conn.commit()
-            st.session_state["trabajo_materiales_temp"] = []
-            if saldo_pendiente > 0:
-                st.success(f"✅ Trabajo guardado (ID {trabajo_id}) y factura TRAB-{trabajo_id} creada por saldo pendiente ${saldo_pendiente:,.2f}.")
-            else:
-                st.success(f"✅ Trabajo guardado (ID {trabajo_id}). Pagado en su totalidad (anticipo = total).")
-            st.rerun()
-
-    st.divider()
-    st.markdown("### 📋 Trabajos registrados")
-
-    cursor.execute("""
-        SELECT id, cliente, descripcion, cantidad, fecha_entrega, material_cliente, mano_obra, anticipo, notas, estatus, creado_en
-        FROM trabajos WHERE tenant_id = %s ORDER BY id DESC
-    """, (mi_taller,))
-    trabajos = cursor.fetchall()
-    cursor.close()
-
-    if not trabajos:
-        st.info("No hay trabajos registrados.")
-        return
-
-    for t in trabajos:
-        tid, cli, desc, cant, f_ent, mat_cli, mo, anticipo, notas, estatus, creado = t
-        icono = "🟡" if estatus == "Pendiente" else ("🔵" if estatus == "En proceso" else ("🟢" if estatus == "Terminado" else "📤"))
-        saldo = mo - anticipo
-        st.markdown(f"**{icono} Trabajo #{tid}** - {cli} | {desc} | Entrega: {f_ent} | Total: ${mo:,.2f} | Anticipo: ${anticipo:,.2f} | Saldo: ${saldo:,.2f} | {estatus}")
-
-        col_b1, col_b2, col_b3, col_b4 = st.columns(4)
-        with col_b1:
-            if estatus == "Pendiente" and st.button("▶️ Empezar", key=f"ini_{tid}"):
-                cur2 = conn.cursor()
-                cur2.execute("UPDATE trabajos SET estatus = 'En proceso' WHERE id = %s", (tid,))
-                conn.commit(); cur2.close(); st.rerun()
-        with col_b2:
-            if estatus == "En proceso" and st.button("✅ Terminar", key=f"fin_{tid}"):
-                cur2 = conn.cursor()
-                cur2.execute("UPDATE trabajos SET estatus = 'Terminado' WHERE id = %s", (tid,))
-                conn.commit(); cur2.close(); st.rerun()
-        with col_b3:
-            if estatus == "Terminado" and st.button("📤 Entregar", key=f"ent_{tid}"):
-                cur2 = conn.cursor()
-                cur2.execute("UPDATE trabajos SET estatus = 'Entregado' WHERE id = %s", (tid,))
-                conn.commit(); cur2.close(); st.rerun()
-        with col_b4:
-            if st.button("📄 PDF", key=f"pdf_{tid}"):
-                cur2 = conn.cursor()
-                cur2.execute("SELECT producto, cantidad FROM trabajo_materiales WHERE trabajo_id = %s", (tid,))
-                mats = cur2.fetchall()
-                cur2.close()
-                trabajo_dict = {
-                    "id": tid, "cliente": cli, "descripcion": desc, "cantidad": cant,
-                    "fecha_entrega": f_ent, "precio": mo, "anticipo": anticipo,
-                    "notas": notas, "creado_en": str(creado)
-                }
-                pdf = generar_pdf_trabajo(trabajo_dict, mats, mi_taller)
-                st.download_button("📄 Descargar PDF", pdf, f"trabajo_{tid}.pdf", "application/pdf", key=f"dl_{tid}")
+    st.markdown("#### Material a
