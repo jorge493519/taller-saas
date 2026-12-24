@@ -39,18 +39,15 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller):
         c.drawString(50, y, "MATERIAL A USAR"); y -= 20
         c.setFont("Helvetica", 10)
         c.drawString(50, y, "Producto")
-        c.drawString(400, y, "Cant.")
-        c.drawString(480, y, "Unidad")
+        c.drawString(450, y, "Cant.")
         y -= 5
         c.line(50, y, 550, y)
         y -= 15
         for m in materiales:
-            prod = str(m[0])[:45]
+            prod = str(m[0])[:50]
             cant = m[1]
-            uni = UNIDAD_LABEL.get(m[2] if len(m) > 2 else "pza", "pza")
             c.drawString(50, y, prod)
-            c.drawString(400, y, str(cant))
-            c.drawString(480, y, uni)
+            c.drawString(450, y, str(cant))
             y -= 15
         y -= 10
     else:
@@ -277,7 +274,7 @@ def mostrar(mi_taller):
         with col_b4:
             if st.button("📄 PDF", key=f"pdf_{tid}"):
                 cur2 = conn.cursor()
-                cur2.execute("SELECT producto, cantidad, unidad FROM trabajo_materiales WHERE trabajo_id = %s", (tid,))
+                cur2.execute("SELECT producto, cantidad FROM trabajo_materiales WHERE trabajo_id = %s", (tid,))
                 mats = cur2.fetchall()
                 cur2.close()
                 trabajo_dict = {
