@@ -57,12 +57,13 @@ def mostrar(mi_taller, lista_productos_mp, tipo_negocio="taller"):
         # Modo Oficio: dos selectores (Categoría → Producto) - Fuera del form para que se actualice
         st.subheader("📥 Recibir material")
         
-        # Obtener categorías disponibles (globales + propias)
+        # Obtener categorías disponibles (globales filtradas por tipo_negocio + propias)
         cursor.execute("""
             SELECT DISTINCT categoria FROM catalogo_productos 
-            WHERE (tenant_id = %s OR es_global = TRUE) AND categoria IS NOT NULL
+            WHERE (tenant_id = %s OR (es_global = TRUE AND tipo_negocio = %s)) 
+            AND categoria IS NOT NULL
             ORDER BY categoria
-        """, (mi_taller,))
+        """, (mi_taller, tipo_negocio))
         categorias = [c[0] for c in cursor.fetchall()]
         
         if not categorias:
@@ -73,14 +74,14 @@ def mostrar(mi_taller, lista_productos_mp, tipo_negocio="taller"):
         # Selector de categoría FUERA del form
         categoria_sel = st.selectbox("Categoría", categorias, key="rec_cat")
         
-        # Productos de esa categoría
+        # Productos de esa categoría (globales filtradas por tipo_negocio + propias)
         cursor.execute("""
             SELECT nombre FROM catalogo_productos 
-            WHERE (tenant_id = %s OR es_global = TRUE) 
+            WHERE (tenant_id = %s OR (es_global = TRUE AND tipo_negocio = %s)) 
             AND categoria = %s 
             AND tipo = 'MP'
             ORDER BY nombre
-        """, (mi_taller, categoria_sel))
+        """, (mi_taller, tipo_negocio, categoria_sel))
         productos_cat = [p[0] for p in cursor.fetchall()]
         
         if not productos_cat:
