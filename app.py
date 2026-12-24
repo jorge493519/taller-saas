@@ -203,9 +203,9 @@ else:
         
         cursor.execute("""
             SELECT nombre, tipo FROM catalogo_productos 
-            WHERE tenant_id = %s OR es_global = TRUE
+            WHERE (tenant_id = %s OR (es_global = TRUE AND tipo_negocio = %s))
             ORDER BY es_global DESC, nombre
-        """, (mi_taller,))
+        """, (mi_taller, tipo_negocio))
         productos_db = cursor.fetchall()
         lista_productos_mp = [p[0] for p in productos_db if p[1] == 'MP'] if productos_db else ["Configura tus productos en Catálogos"]
         cursor.close()
