@@ -142,32 +142,46 @@ def mostrar_catalogos(mi_taller, tipo_negocio="taller"):
                             cursor.close()
                             st.success(f"✅ Producto borrado."); st.rerun()
         else:
-            # Modo Oficio: catálogo global + productos propios
+            # Modo Oficio: catálogo global filtrado por tipo_negocio + productos propios
             st.markdown("### Productos / Insumos")
+            
+            # Categorías dinámicas según tipo_negocio
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT DISTINCT categoria FROM catalogo_productos 
+                WHERE es_global = TRUE AND tipo_negocio = %s AND categoria IS NOT NULL
+                ORDER BY categoria
+            """, (tipo_negocio,))
+            categorias_globales = [c[0] for c in cursor.fetchall()]
+            cursor.close()
+            
+            if not categorias_globales:
+                categorias_globales = ["Otros"]
             
             # Formulario para agregar producto propio
             with st.form("form_producto_oficio", clear_on_submit=True):
                 nombre_prod = st.text_input("Nombre del producto (Ej. Solera 1/4 x 2\")")
                 tipo_prod = st.selectbox("Tipo", ["MP", "PT", "Insumo"])
-                categoria_prod = st.selectbox("Categoría", ["Aceros y perfiles", "Láminas", "Consumibles", "Perfiles Tubulares", "Perfiles para Puertas", "Vigas y Canales", "Otros"])
+                categoria_prod = st.selectbox("Categoría", categorias_globales)
                 guardar_prod = st.form_submit_button("➕ Agregar Producto propio")
                 if guardar_prod and nombre_prod:
                     cursor = conn.cursor()
                     cursor.execute(
-                        "INSERT INTO catalogo_productos (tenant_id, nombre, tipo, es_global, categoria) VALUES (%s, %s, %s, FALSE, %s)",
-                        (mi_taller, nombre_prod, tipo_prod, categoria_prod)
+                        "INSERT INTO catalogo_productos (tenant_id, nombre, tipo, es_global, categoria, tipo_negocio) VALUES (%s, %s, %s, FALSE, %s, %s)",
+                        (mi_taller, nombre_prod, tipo_prod, categoria_prod, tipo_negocio)
                     )
                     conn.commit()
                     cursor.close()
                     st.success("✅ Producto agregado."); st.rerun()
             
-            # Mostrar globales agrupados por categoría
+            # Mostrar globales filtrados por tipo_negocio, agrupados por categoría
             st.markdown("**Productos globales (base):**")
             cursor = conn.cursor()
             cursor.execute("""
                 SELECT nombre, categoria FROM catalogo_productos 
-                WHERE es_global = TRUE ORDER BY categoria, nombre
-            """)
+                WHERE es_global = TRUE AND tipo_negocio = %s 
+                ORDER BY categoria, nombre
+            """, (tipo_negocio,))
             globales = cursor.fetchall()
             cursor.close()
             
@@ -184,7 +198,7 @@ def mostrar_catalogos(mi_taller, tipo_negocio="taller"):
                     for prod in prods:
                         st.text(f"   • {prod}")
             else:
-                st.caption("No hay productos globales.")
+                st.caption("No hay productos globales para este tipo de negocio.")
             
             # Mostrar productos propios del taller
             st.markdown("**Productos propios:**")
