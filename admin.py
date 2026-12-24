@@ -11,6 +11,8 @@ LIMITES_PLAN = {
     "alto": 999999,
 }
 
+UNIDADES = ["pza", "m", "m2"]
+
 def mostrar_empleados(mi_taller):
     st.subheader("👥 Gestión de Empleados")
     conn = get_db()
@@ -163,12 +165,13 @@ def mostrar_catalogos(mi_taller, tipo_negocio="taller"):
                 nombre_prod = st.text_input("Nombre del producto (Ej. Solera 1/4 x 2\")")
                 tipo_prod = st.selectbox("Tipo", ["MP", "PT", "Insumo"])
                 categoria_prod = st.selectbox("Categoría", categorias_globales)
+                unidad_prod = st.selectbox("Unidad de medida", UNIDADES, format_func=lambda x: {"pza": "Pieza", "m": "Metro lineal (m)", "m2": "Metro cuadrado (m²)"}[x])
                 guardar_prod = st.form_submit_button("➕ Agregar Producto propio")
                 if guardar_prod and nombre_prod:
                     cursor = conn.cursor()
                     cursor.execute(
-                        "INSERT INTO catalogo_productos (tenant_id, nombre, tipo, es_global, categoria, tipo_negocio) VALUES (%s, %s, %s, FALSE, %s, %s)",
-                        (mi_taller, nombre_prod, tipo_prod, categoria_prod, tipo_negocio)
+                        "INSERT INTO catalogo_productos (tenant_id, nombre, tipo, es_global, categoria, tipo_negocio, unidad) VALUES (%s, %s, %s, FALSE, %s, %s, %s)",
+                        (mi_taller, nombre_prod, tipo_prod, categoria_prod, tipo_negocio, unidad_prod)
                     )
                     conn.commit()
                     cursor.close()
@@ -178,7 +181,7 @@ def mostrar_catalogos(mi_taller, tipo_negocio="taller"):
             st.markdown("**Productos globales (base):**")
             cursor = conn.cursor()
             cursor.execute("""
-                SELECT nombre, categoria FROM catalogo_productos 
+                SELECT nombre, categoria, unidad FROM catalogo_productos 
                 WHERE es_global = TRUE AND tipo_negocio = %s 
                 ORDER BY categoria, nombre
             """, (tipo_negocio,))
@@ -191,12 +194,12 @@ def mostrar_catalogos(mi_taller, tipo_negocio="taller"):
                     cat = g[1] or "Otros"
                     if cat not in categorias:
                         categorias[cat] = []
-                    categorias[cat].append(g[0])
+                    categorias[cat].append((g[0], g[2] or "pza"))
                 
                 for cat, prods in categorias.items():
                     st.markdown(f"🔹 **{cat}**")
-                    for prod in prods:
-                        st.text(f"   • {prod}")
+                    for prod, uni in prods:
+                        st.text(f"   • {prod} [{uni}]")
             else:
                 st.caption("No hay productos globales para este tipo de negocio.")
             
@@ -204,7 +207,7 @@ def mostrar_catalogos(mi_taller, tipo_negocio="taller"):
             st.markdown("**Productos propios:**")
             cursor = conn.cursor()
             cursor.execute(
-                "SELECT id, nombre, tipo, categoria FROM catalogo_productos WHERE tenant_id = %s AND (es_global = FALSE OR es_global IS NULL)",
+                "SELECT id, nombre, tipo, categoria, unidad FROM catalogo_productos WHERE tenant_id = %s AND (es_global = FALSE OR es_global IS NULL)",
                 (mi_taller,)
             )
             propios = cursor.fetchall()
@@ -213,7 +216,7 @@ def mostrar_catalogos(mi_taller, tipo_negocio="taller"):
             if propios:
                 for p in propios:
                     col_nombre, col_borrar = st.columns([3, 1])
-                    with col_nombre: st.text(f"📦 {p[1]} ({p[2]}) - {p[3] or 'Sin categoría'}")
+                    with col_nombre: st.text(f"📦 {p[1]} ({p[2]}) - {p[3] or 'Sin categoría'} [{p[4] or 'pza'}]")
                     with col_borrar:
                         if st.button("🗑️", key=f"del_prod_{p[0]}"):
                             cursor = conn.cursor()
