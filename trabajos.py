@@ -1,6 +1,6 @@
 # trabajos.py
 import streamlit as st
-from datetime import datetime
+from datetime import datetime, timedelta
 from utils import get_db
 import io
 from reportlab.pdfgen import canvas
@@ -84,12 +84,10 @@ def mostrar(mi_taller):
     conn = get_db()
     cursor = conn.cursor()
 
-    # Obtener tipo_negocio del usuario actual
     cursor.execute("SELECT tipo_negocio FROM usuarios WHERE tenant_id = %s LIMIT 1", (mi_taller,))
     row_tipo = cursor.fetchone()
     tipo_negocio = row_tipo[0] if row_tipo and row_tipo[0] else "herreria"
 
-    # Productos con stock > 0
     cursor.execute("""
         SELECT producto, SUM(cantidad) as disponible
         FROM recepciones
@@ -99,7 +97,6 @@ def mostrar(mi_taller):
     """, (mi_taller,))
     productos_stock = cursor.fetchall()
 
-    # Categorías (globales filtradas por tipo_negocio + propias)
     cursor.execute("""
         SELECT DISTINCT categoria FROM catalogo_productos 
         WHERE (tenant_id = %s OR (es_global = TRUE AND tipo_negocio = %s)) 
@@ -108,7 +105,6 @@ def mostrar(mi_taller):
     """, (mi_taller, tipo_negocio))
     categorias = [c[0] for c in cursor.fetchall()]
 
-    # Clientes
     cursor.execute("SELECT nombre FROM catalogo_clientes WHERE tenant_id = %s ORDER BY nombre", (mi_taller,))
     clientes_db = cursor.fetchall()
     lista_clientes = ["Público en general"] + [c[0] for c in clientes_db] if clientes_db else ["Público en general"]
@@ -126,7 +122,6 @@ def mostrar(mi_taller):
         fecha_entrega = st.date_input("¿Para cuándo?", key="trab_fecha")
         precio = st.number_input("¿Cuánto cobras? ($)", min_value=0.0, value=0.0, step=50.0, key="trab_precio")
 
-    # Anticipo
     anticipo = st.number_input("Anticipo recibido ($)", min_value=0.0, value=0.0, step=50.0, key="trab_anticipo")
     saldo_pendiente = precio - anticipo
     st.info(f"💰 Saldo pendiente: **${saldo_pendiente:,.2f}** (Total: ${precio:,.2f} - Anticipo: ${anticipo:,.2f})")
@@ -169,6 +164,8 @@ def mostrar(mi_taller):
                 if st.button("➕ Agregar", key="trab_btn_add_mat"):
                     if cant_mat <= 0:
                         st.warning("⚠️ La cantidad debe ser mayor a 0.")
+                    elif cant_mat < 1 and cant_mat == int(cant_mat):
+                        st.warning("⚠️ Si la cantidad es decimal, escríbela con cero adelante (ej. 0.5).")
                     else:
                         st.session_state["trabajo_materiales_temp"].append({
                             "producto": prod_nombre_sel, "cantidad": cant_mat, "unidad": unidad_sel
@@ -188,6 +185,8 @@ def mostrar(mi_taller):
         if st.button("🗑️ Limpiar material", key="trab_btn_clear_mat"):
             st.session_state["trabajo_materiales_temp"] = []
             st.rerun()
+    else:
+        st.warning("⚠️ No has agregado material al trabajo. Si querías agregar, haz clic en ➕ Agregar antes de guardar.")
 
     notas = st.text_area("Notas (opcional)", key="trab_notas")
 
@@ -212,14 +211,14 @@ def mostrar(mi_taller):
                     VALUES (%s, %s, '', '', %s, %s, %s, %s)
                 """, (mi_taller, m["producto"], -m["cantidad"], datetime.now().isoformat(), m.get("unidad", "pza"), f"Consumo trabajo #{trabajo_id}"))
 
-            # Crear factura automática (En Tránsito) por el SALDO PENDIENTE
             if saldo_pendiente > 0:
                 hoy = datetime.now()
+                vencimiento = hoy + timedelta(days=30)
                 cursor.execute("""
                     INSERT INTO facturas (tenant_id, cliente, monto, fecha_emision, fecha_pago, fecha_pago_real, estado, folio_real)
                     VALUES (%s, %s, %s, %s, %s, NULL, 'En Tránsito (Pendiente de Calidad)', %s)
                     RETURNING id
-                """, (mi_taller, cliente, saldo_pendiente, hoy.strftime("%Y-%m-%d"), hoy.strftime("%Y-%m-%d"), f"TRAB-{trabajo_id}"))
+                """, (mi_taller, cliente, saldo_pendiente, hoy.strftime("%Y-%m-%d"), vencimiento.strftime("%Y-%m-%d"), f"TRAB-{trabajo_id}"))
                 factura_id = cursor.fetchone()[0]
 
                 cursor.execute("""
