@@ -56,10 +56,8 @@ def mostrar(mi_taller, lista_productos_mp, tipo_negocio="taller"):
                     else:
                         st.error("❌ Formato no válido")
     else:
-        # Modo Oficio: dos selectores (Categoría → Producto)
         st.subheader("📥 Recibir material")
         
-        # Obtener categorías disponibles (globales filtradas por tipo_negocio + propias)
         cursor.execute("""
             SELECT DISTINCT categoria FROM catalogo_productos 
             WHERE (tenant_id = %s OR (es_global = TRUE AND tipo_negocio = %s)) 
@@ -73,10 +71,8 @@ def mostrar(mi_taller, lista_productos_mp, tipo_negocio="taller"):
             cursor.close()
             return
         
-        # Selector de categoría FUERA del form
         categoria_sel = st.selectbox("Categoría", categorias, key="rec_cat")
         
-        # Productos de esa categoría (con su unidad)
         cursor.execute("""
             SELECT nombre, unidad FROM catalogo_productos 
             WHERE (tenant_id = %s OR (es_global = TRUE AND tipo_negocio = %s)) 
@@ -106,6 +102,8 @@ def mostrar(mi_taller, lista_productos_mp, tipo_negocio="taller"):
         if guardar:
             if cant <= 0:
                 st.warning("⚠️ La cantidad debe ser mayor a 0.")
+            elif cant < 1 and cant == int(cant):
+                st.warning("⚠️ Si la cantidad es decimal, escríbela con cero adelante (ej. 0.5).")
             else:
                 cursor = conn.cursor()
                 cursor.execute(
