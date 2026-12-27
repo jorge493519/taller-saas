@@ -12,7 +12,6 @@ def mostrar(mi_taller, tipo_negocio="taller"):
     conn = get_db()
     cursor = conn.cursor()
 
-    # Mapa producto -> unidad (para mostrar y para devolver sobrante)
     cursor.execute("""
         SELECT DISTINCT nombre, unidad FROM catalogo_productos
         WHERE (tenant_id = %s OR es_global = TRUE)
@@ -89,7 +88,18 @@ def mostrar(mi_taller, tipo_negocio="taller"):
     if guardar_sob:
         if cant_sob <= 0:
             st.warning("⚠️ La cantidad debe ser mayor a 0.")
+        elif cant_sob < 1 and cant_sob == int(cant_sob):
+            st.warning("⚠️ Si la cantidad es decimal, escríbela con cero adelante (ej. 0.5).")
         else:
+            cur_check = conn.cursor()
+            cur_check.execute("""
+                SELECT COUNT(*) FROM recepciones
+                WHERE tenant_id = %s AND producto = %s AND cantidad < 0
+            """, (mi_taller, prod_nombre))
+            hubo_consumo = cur_check.fetchone()[0] > 0
+            cur_check.close()
+            if not hubo_consumo:
+                st.info("ℹ️ Nota: este producto no registra consumos previos. La devolución sumará al stock sin haber bajado antes.")
             cursor = conn.cursor()
             cursor.execute("""
                 INSERT INTO recepciones (tenant_id, producto, lote, batch_proveedor, cantidad, fecha, unidad, nota)
