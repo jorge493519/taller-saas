@@ -257,4 +257,45 @@ def mostrar_correcciones(mi_taller):
         for f in filas:
             tipo = "📥 Entrada" if f[3] > 0 else "📤 Salida"
             st.markdown(f"**ID {f[0]}**: {tipo} de {f[1]} (Lote: {f[2]}) - Cantidad: {f[3]} pzas - Fecha: {f[4][:10]}")
-            confirmar = st.check
+            confirmar = st.checkbox(f"Confirmar borrado del ID {f[0]}", key=f"check_{f[0]}")
+            if confirmar:
+                if st.button(f"🗑️ Borrar ID {f[0]} definitivamente", key=f"del_{f[0]}", type="primary"):
+                    cursor = conn.cursor()
+                    cursor.execute("DELETE FROM recepciones WHERE id = %s AND tenant_id = %s", (f[0], mi_taller))
+                    conn.commit()
+                    cursor.close()
+                    st.success(f"✅ Movimiento ID {f[0]} borrado. El inventario se ajustó.")
+                    st.rerun()
+    else: st.info("No hay movimientos registrados.")
+
+    st.divider()
+    st.subheader("🧾 Correcciones de Facturación")
+    st.caption("Borra facturas emitidas por error. Ojo: esto no devuelve el inventario, solo borra el registro de cobro.")
+    
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, folio_real, cliente, monto, estado FROM facturas WHERE tenant_id = %s ORDER BY id DESC LIMIT 10", (mi_taller,))
+    facturas_erroneas = cursor.fetchall()
+    cursor.close()
+    
+    if facturas_erroneas:
+        for f in facturas_erroneas:
+            st.markdown(f"**Factura ID {f[0]}** - Folio: `{f[1] if f[1] else 'S/N'}` | Cliente: {f[2]} | Monto: **${f[3]:,.2f}** | Estado: {f[4]}")
+            confirmar_factura = st.checkbox(f"Confirmar borrado de la factura ID {f[0]}", key=f"check_fact_{f[0]}")
+            if confirmar_factura:
+                if st.button(f"🗑️ Borrar Factura {f[0]} y ajustar inventario", key=f"del_fact_{f[0]}", type="primary"):
+                    cursor = conn.cursor()
+                    cursor.execute("SELECT id, cantidad FROM recepciones WHERE tenant_id = %s AND cantidad < 0 ORDER BY id DESC LIMIT 1", (mi_taller,))
+                    mov_salida = cursor.fetchone()
+                    
+                    if mov_salida:
+                        cursor.execute("DELETE FROM recepciones WHERE id = %s", (mov_salida[0],))
+                        cursor.execute("DELETE FROM facturas WHERE id = %s AND tenant_id = %s", (f[0], mi_taller))
+                        conn.commit()
+                        st.success(f"✅ Factura {f[0]} borrada y {abs(mov_salida[1])} piezas devueltas al inventario.")
+                    else:
+                        cursor.execute("DELETE FROM facturas WHERE id = %s AND tenant_id = %s", (f[0], mi_taller))
+                        conn.commit()
+                        st.warning("⚠️ No se encontró el movimiento de salida. Borrando solo la factura.")
+                    cursor.close()
+                    st.rerun()
+    else: st.info("No hay facturas registradas para borrar.")
