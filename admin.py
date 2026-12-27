@@ -13,6 +13,16 @@ LIMITES_PLAN = {
 
 UNIDADES = ["pza", "m", "m2"]
 
+# ─── ROLES POR TIPO DE NEGOCIO ───
+ROLES_POR_NEGOCIO = {
+    "taller":    ["almacen", "calidad", "contador", "operador"],
+    "herreria":  ["almacen", "soldador", "disenador", "contador"],
+    "paileria":  ["almacen", "trazador", "roladero", "operador_plasma", "soldador", "contador"],
+    "imprenta":  ["almacen", "disenador", "operador", "contador"],
+    "mecanico":  ["almacen", "mecanico", "contador"],
+    "otro":      ["almacen", "operador", "contador"],
+}
+
 def mostrar_empleados(mi_taller):
     st.subheader("👥 Gestión de Empleados")
     conn = get_db()
@@ -31,7 +41,7 @@ def mostrar_empleados(mi_taller):
     usuarios_actuales = cursor.fetchone()[0]
     cursor.close()
     
-    st.info(f"📊 Plan actual: **{plan_actual.upper()}** | Usuarios: **{usuarios_actuales}/{limite}**")
+    st.info(f"📊 Plan actual: **{plan_actual.upper()}** | Usuarios: **{usuarios_actuales}/{limite}** | Negocio: **{tipo_negocio_taller.upper()}**")
     
     def agregar_empleado(username, name, email, password, tenant_id, role, tipo_negocio):
         hashed_password = stauth.Hasher.hash(password)
@@ -48,6 +58,8 @@ def mostrar_empleados(mi_taller):
             conn.rollback()
             return False, f"Error: El nombre de usuario ya está en uso."
 
+    roles_disponibles = ROLES_POR_NEGOCIO.get(tipo_negocio_taller, ["almacen", "calidad", "contador"])
+
     with st.form("form_empleado", clear_on_submit=True):
         col_emp1, col_emp2 = st.columns(2)
         with col_emp1:
@@ -56,7 +68,7 @@ def mostrar_empleados(mi_taller):
             emp_email = st.text_input("Correo")
         with col_emp2:
             emp_pass = st.text_input("Contraseña temporal", type="password")
-            emp_role = st.selectbox("Rol del empleado", ["almacen", "calidad", "contador", "disenador"])
+            emp_role = st.selectbox("Rol del empleado", roles_disponibles)
         agregar = st.form_submit_button("➕ Agregar Empleado", type="primary")
         if agregar:
             if usuarios_actuales >= limite:
@@ -151,6 +163,7 @@ def mostrar_catalogos(mi_taller, tipo_negocio="taller"):
                             cursor.close()
                             st.success(f"✅ Producto borrado."); st.rerun()
         else:
+            # Modo Oficio: catálogo global filtrado por tipo_negocio + productos propios
             st.markdown("### Productos / Insumos")
             
             cursor = conn.cursor()
@@ -244,45 +257,4 @@ def mostrar_correcciones(mi_taller):
         for f in filas:
             tipo = "📥 Entrada" if f[3] > 0 else "📤 Salida"
             st.markdown(f"**ID {f[0]}**: {tipo} de {f[1]} (Lote: {f[2]}) - Cantidad: {f[3]} pzas - Fecha: {f[4][:10]}")
-            confirmar = st.checkbox(f"Confirmar borrado del ID {f[0]}", key=f"check_{f[0]}")
-            if confirmar:
-                if st.button(f"🗑️ Borrar ID {f[0]} definitivamente", key=f"del_{f[0]}", type="primary"):
-                    cursor = conn.cursor()
-                    cursor.execute("DELETE FROM recepciones WHERE id = %s AND tenant_id = %s", (f[0], mi_taller))
-                    conn.commit()
-                    cursor.close()
-                    st.success(f"✅ Movimiento ID {f[0]} borrado. El inventario se ajustó.")
-                    st.rerun()
-    else: st.info("No hay movimientos registrados.")
-
-    st.divider()
-    st.subheader("🧾 Correcciones de Facturación")
-    st.caption("Borra facturas emitidas por error. Ojo: esto no devuelve el inventario, solo borra el registro de cobro.")
-    
-    cursor = conn.cursor()
-    cursor.execute("SELECT id, folio_real, cliente, monto, estado FROM facturas WHERE tenant_id = %s ORDER BY id DESC LIMIT 10", (mi_taller,))
-    facturas_erroneas = cursor.fetchall()
-    cursor.close()
-    
-    if facturas_erroneas:
-        for f in facturas_erroneas:
-            st.markdown(f"**Factura ID {f[0]}** - Folio: `{f[1] if f[1] else 'S/N'}` | Cliente: {f[2]} | Monto: **${f[3]:,.2f}** | Estado: {f[4]}")
-            confirmar_factura = st.checkbox(f"Confirmar borrado de la factura ID {f[0]}", key=f"check_fact_{f[0]}")
-            if confirmar_factura:
-                if st.button(f"🗑️ Borrar Factura {f[0]} y ajustar inventario", key=f"del_fact_{f[0]}", type="primary"):
-                    cursor = conn.cursor()
-                    cursor.execute("SELECT id, cantidad FROM recepciones WHERE tenant_id = %s AND cantidad < 0 ORDER BY id DESC LIMIT 1", (mi_taller,))
-                    mov_salida = cursor.fetchone()
-                    
-                    if mov_salida:
-                        cursor.execute("DELETE FROM recepciones WHERE id = %s", (mov_salida[0],))
-                        cursor.execute("DELETE FROM facturas WHERE id = %s AND tenant_id = %s", (f[0], mi_taller))
-                        conn.commit()
-                        st.success(f"✅ Factura {f[0]} borrada y {abs(mov_salida[1])} piezas devueltas al inventario.")
-                    else:
-                        cursor.execute("DELETE FROM facturas WHERE id = %s AND tenant_id = %s", (f[0], mi_taller))
-                        conn.commit()
-                        st.warning("⚠️ No se encontró el movimiento de salida. Borrando solo la factura.")
-                    cursor.close()
-                    st.rerun()
-    else: st.info("No hay facturas registradas para borrar.")
+            confirmar = st.check
