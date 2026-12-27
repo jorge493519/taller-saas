@@ -4,6 +4,8 @@ import plotly.express as px
 from datetime import datetime
 from utils import get_db
 
+UNIDAD_LABEL = {"pza": "pza", "m": "m", "m2": "m²"}
+
 def mostrar(mi_taller):
     st.subheader(f"📊 Resumen General - {mi_taller}")
     st.markdown("Vista rápida del estado de tu taller.")
@@ -16,17 +18,42 @@ def mostrar(mi_taller):
     cursor.execute("SELECT SUM(monto) FROM facturas WHERE tenant_id = %s AND estado = 'Pagada'", (mi_taller,))
     cobrado = cursor.fetchone()[0] or 0.0
     
-    cursor.execute("SELECT SUM(cantidad) FROM recepciones WHERE tenant_id = %s", (mi_taller,))
-    inventario_total = cursor.fetchone()[0] or 0
-    
+    cursor.execute("""
+        SELECT producto, SUM(cantidad) as total 
+        FROM recepciones 
+        WHERE tenant_id = %s 
+        GROUP BY producto 
+        HAVING SUM(cantidad) > 0
+        ORDER BY producto
+    """, (mi_taller,))
+    filas_inv = cursor.fetchall()
+
+    cursor.execute("""
+        SELECT DISTINCT nombre, unidad FROM catalogo_productos
+        WHERE (tenant_id = %s OR es_global = TRUE)
+        AND nombre IS NOT NULL
+    """, (mi_taller,))
+    unidad_por_producto = {r[0]: (r[1] or "pza") for r in cursor.fetchall()}
+
     cursor.execute("SELECT substr(fecha_emision, 1, 7) as mes, SUM(monto) FROM facturas WHERE tenant_id = %s AND estado = 'Pagada' GROUP BY mes ORDER BY mes ASC LIMIT 6", (mi_taller,))
     datos_grafica = cursor.fetchall()
     cursor.close()
     
-    col_kpi1, col_kpi2, col_kpi3 = st.columns(3)
+    col_kpi1, col_kpi2 = st.columns(2)
     with col_kpi1: st.metric(label="💵 Por Cobrar", value=f"${por_cobrar:,.2f}", delta="Facturas en Tránsito", delta_color="inverse")
     with col_kpi2: st.metric(label="✅ Cobrado", value=f"${cobrado:,.2f}", delta="Facturas Pagadas", delta_color="normal")
-    with col_kpi3: st.metric(label="📦 Piezas en Almacén", value=f"{inventario_total:,}", delta="Inventario Actual", delta_color="off")
+
+    st.divider()
+    st.markdown("### 📦 Inventario Actual")
+    if filas_inv:
+        with st.expander("🔍 Ver detalle del inventario (clic para abrir)", expanded=False):
+            data_inv = []
+            for prod, total in filas_inv:
+                u = unidad_por_producto.get(prod, "pza")
+                data_inv.append({"Producto": prod, "Cantidad": total, "Unidad": UNIDAD_LABEL.get(u, u)})
+            st.dataframe(data_inv, use_container_width=True, hide_index=True)
+    else:
+        st.info("El inventario está vacío.")
 
     st.divider()
     st.markdown("### 📈 Tendencia de Ingresos (Facturas Pagadas)")
