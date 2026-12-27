@@ -21,20 +21,24 @@ import trabajos
 
 st.set_page_config(page_title="Taller SaaS", page_icon="🏭", layout="wide")
 
+# Conexión centralizada a la base de datos (ahora apunta a Supabase)
 conn = utils.get_db()
 
+# ─── LOGIN Y REGISTRO ───
 with open('auth_config.yaml') as file:
     config = yaml.load(file, Loader=SafeLoader)
 
 TIPOS_NEGOCIO = {
-    "taller": "🏭 Taller de submaquila / CNC / soldadura industrial",
-    "herreria": "🔨 Herrería / Pailería",
-    "imprenta": "🖨️ Imprenta / Corte láser / Bordados",
-    "mecanico": "🔧 Taller mecánico (carros / motos)",
-    "otro": "📦 Otro"
+    "taller":    "🏭 Taller de submaquila / CNC / soldadura industrial",
+    "herreria":  "🔨 Herrería (rejas, puertas, ventanas, obra)",
+    "paileria":  "🛠️ Pailería (lámina, ductos, tanques, trazos)",
+    "imprenta":  "🖨️ Imprenta / Corte láser / Bordados",
+    "mecanico":  "🔧 Taller mecánico (carros / motos)",
+    "otro":      "📦 Otro"
 }
 
 def generar_clave():
+    """Genera una clave tipo TALLER-XXXX-XXXX"""
     parte1 = secrets.token_hex(2).upper()
     parte2 = secrets.token_hex(2).upper()
     return f"TALLER-{parte1}-{parte2}"
@@ -159,6 +163,7 @@ else:
     mi_rol = st.session_state["role"]
     tipo_negocio = st.session_state.get("tipo_negocio", "taller")
     
+    # ─── MODO SOPORTE ───
     modo_soporte = st.session_state.get("modo_soporte", False)
     if modo_soporte:
         st.sidebar.warning("⚠️ MODO SOPORTE ACTIVADO")
@@ -189,6 +194,7 @@ else:
 
     es_super_admin = (username_actual == "jorge")
     
+    # ─── PESTAÑAS DINÁMICAS ───
     tabs = {}
     if es_super_admin:
         tabs = dict(zip(["superadmin", "claves"], st.tabs(["👑 Súper Admin", "🔑 Claves de acceso"])))
@@ -292,6 +298,7 @@ else:
             else:
                 st.info("Aún no has generado claves.")
     else:
+        # Cargamos catálogos por defecto (globales + propios)
         cursor = conn.cursor()
         cursor.execute("SELECT nombre FROM catalogo_clientes WHERE tenant_id = %s", (mi_taller,))
         clientes_db = cursor.fetchall()
@@ -306,6 +313,7 @@ else:
         lista_productos_mp = [p[0] for p in productos_db if p[1] == 'MP'] if productos_db else ["Configura tus productos en Catálogos"]
         cursor.close()
 
+        # Pestañas según tipo de negocio y rol
         if tipo_negocio == "taller":
             if mi_rol == "admin":
                 tabs = dict(zip(
@@ -323,6 +331,7 @@ else:
                     st.tabs(["🏠 Dashboard","💵 Facturación","📊 Historial"])
                 ))
         else:
+            # Modo Oficio (herreria, paileria, imprenta, mecanico, otro) - SIMPLIFICADO
             if mi_rol == "admin":
                 tabs = dict(zip(
                     ["dashboard","trabajos","recibir","inventario","facturacion","historial","empleados","catalogos"],
@@ -333,7 +342,7 @@ else:
                     ["trabajos","recibir","inventario","historial"],
                     st.tabs(["📝 Trabajos","📥 Recibir","📦 Inventario","📊 Historial"])
                 ))
-            elif mi_rol == "disenador":
+            elif mi_rol in ["disenador", "trazador", "roladero", "operador_plasma", "operador", "soldador", "mecanico"]:
                 tabs = dict(zip(
                     ["trabajos","inventario","historial"],
                     st.tabs(["📝 Trabajos","📦 Inventario","📊 Historial"])
@@ -344,6 +353,7 @@ else:
                     st.tabs(["🏠 Dashboard","💵 Facturación","📊 Historial"])
                 ))
 
+        # ─── RENDERIZADO DE MÓDULOS ───
         if "dashboard" in tabs:
             with tabs["dashboard"]: dashboard.mostrar(mi_taller)
                 
