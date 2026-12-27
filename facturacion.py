@@ -1,6 +1,6 @@
 # facturacion.py
 import streamlit as st
-from datetime import datetime
+from datetime import datetime, timedelta
 from utils import get_db, generar_pdf_resumen_factura
 
 def mostrar(mi_taller):
@@ -86,7 +86,6 @@ def _mostrar_venta_directa(mi_taller):
     conn = get_db()
     cursor = conn.cursor()
     
-    # 1. Productos con stock > 0 (MP y PT)
     cursor.execute("""
         SELECT producto, lote, batch_proveedor, SUM(cantidad) as disponible
         FROM recepciones
@@ -101,14 +100,12 @@ def _mostrar_venta_directa(mi_taller):
         cursor.close()
         return
     
-    # 2. Clientes del catálogo + "Público en general"
     cursor.execute("SELECT nombre FROM catalogo_clientes WHERE tenant_id = %s ORDER BY nombre", (mi_taller,))
     clientes_db = cursor.fetchall()
     cursor.close()
     
     lista_clientes = ["Público en general"] + [c[0] for c in clientes_db]
     
-    # Opciones de producto con etiqueta de PT/MP
     opciones_producto = []
     for p in productos_stock:
         es_pt = "+" in p[0]
@@ -137,8 +134,7 @@ def _mostrar_venta_directa(mi_taller):
             st.error("❌ El precio unitario debe ser mayor a 0.")
             return
         
-        # Parsear producto seleccionado
-        prod_limpio = prod_sel.split(" | ", 1)[1]  # quitar "🟢 PT | "
+        prod_limpio = prod_sel.split(" | ", 1)[1]
         prod_nombre = prod_limpio.rsplit(" (Lote:", 1)[0]
         
         import re
@@ -149,7 +145,6 @@ def _mostrar_venta_directa(mi_taller):
         
         cursor = conn.cursor()
         
-        # Validar stock
         cursor.execute("""
             SELECT SUM(cantidad) FROM recepciones
             WHERE tenant_id = %s AND producto = %s AND lote = %s
@@ -161,29 +156,25 @@ def _mostrar_venta_directa(mi_taller):
             st.error(f"❌ Stock insuficiente. Disponible: {stock_actual} pzas.")
             return
         
-        # Folio automático si está vacío
         folio_final = folio_vd.strip() if folio_vd.strip() else f"VD-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
         
-        # 1. Descontar inventario
         cursor.execute("""
             INSERT INTO recepciones (tenant_id, producto, lote, batch_proveedor, cantidad, fecha)
             VALUES (%s, %s, %s, %s, %s, %s)
         """, (mi_taller, prod_nombre, lote_vd, batch_vd, -cant_vd, datetime.now().isoformat()))
         
-        # 2. Calcular monto
         subtotal_vd = cant_vd * pu_vd
-        total_vd = subtotal_vd  # (IVA se agrega en Paso 2)
+        total_vd = subtotal_vd
         
-        # 3. Insertar factura como Pagada
         hoy = datetime.now()
+        vencimiento = hoy + timedelta(days=30)
         cursor.execute("""
             INSERT INTO facturas (tenant_id, cliente, monto, fecha_emision, fecha_pago, fecha_pago_real, estado, folio_real)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
-        """, (mi_taller, cli_sel, total_vd, hoy.strftime("%Y-%m-%d"), hoy.strftime("%Y-%m-%d"), hoy.strftime("%Y-%m-%d"), "Pagada", folio_final))
+        """, (mi_taller, cli_sel, total_vd, hoy.strftime("%Y-%m-%d"), vencimiento.strftime("%Y-%m-%d"), hoy.strftime("%Y-%m-%d"), "Pagada", folio_final))
         factura_id = cursor.fetchone()[0]
         
-        # 4. Insertar detalle (una línea)
         cursor.execute("""
             INSERT INTO detalle_facturas (tenant_id, factura_id, concepto, cantidad, precio_unitario, subtotal)
             VALUES (%s, %s, %s, %s, %s, %s)
@@ -196,7 +187,6 @@ def _mostrar_venta_directa(mi_taller):
         st.info(f"💵 Total: **${total_vd:,.2f}** | Cliente: {cli_sel} | {cant_vd} pzas de {prod_nombre}")
         st.balloons()
         
-        # 5. PDF
         pdf = generar_pdf_resumen_factura(
             cli_sel, prod_nombre, lote_vd, batch_vd, cant_vd, pu_vd, total_vd,
             lineas_detalle=[{
