@@ -27,6 +27,7 @@ def _calcular_cono_truncado_paralelo(D, d, H, e, ref, N, unidad):
     L_ext = R_sec * alpha_rad
     L_int = r_sec * alpha_rad
     sep_ext = L_ext / N if N > 0 else 0
+    sep_int = L_int / N if N > 0 else 0
     puntos = []
     dtheta_deg = alpha_deg / N if N > 0 else 0
     dtheta_rad = math.radians(dtheta_deg)
@@ -38,13 +39,22 @@ def _calcular_cono_truncado_paralelo(D, d, H, e, ref, N, unidad):
         if i < N:
             cuerda_ext = 2 * R_sec * math.sin(dtheta_rad / 2)
             sagita_ext = R_sec - math.sqrt(max(R_sec**2 - (cuerda_ext / 2) ** 2, 0))
+            cuerda_int = 2 * r_sec * math.sin(dtheta_rad / 2)
+            sagita_int = r_sec - math.sqrt(max(r_sec**2 - (cuerda_int / 2) ** 2, 0))
         else:
             cuerda_ext = 0.0; sagita_ext = 0.0
-        puntos.append({"i": i, "theta_deg": theta_deg, "x_ext": x_ext, "y_ext": y_ext,
-                       "x_int": x_int, "y_int": y_int, "cuerda_ext": cuerda_ext,
-                       "sagita_ext": sagita_ext, "altura_ralla": G})
+            cuerda_int = 0.0; sagita_int = 0.0
+        puntos.append({
+            "i": i, "theta_deg": theta_deg,
+            "x_ext": x_ext, "y_ext": y_ext,
+            "x_int": x_int, "y_int": y_int,
+            "cuerda_ext": cuerda_ext, "sagita_ext": sagita_ext,
+            "cuerda_int": cuerda_int, "sagita_int": sagita_int,
+            "altura_ralla": G
+        })
     return {"Dn": Dn, "dn": dn, "R": R, "r": r, "G": G, "R_sec": R_sec, "r_sec": r_sec,
-            "alpha_deg": alpha_deg, "L_ext": L_ext, "L_int": L_int, "sep_ext": sep_ext,
+            "alpha_deg": alpha_deg, "L_ext": L_ext, "L_int": L_int,
+            "sep_ext": sep_ext, "sep_int": sep_int,
             "puntos": puntos, "N": N, "unidad": unidad,
             "D": D_mm, "d": d_mm, "H": H_mm}
 
@@ -108,12 +118,18 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
             c1.metric("D neutro", f"{res['Dn']:.2f} mm"); c2.metric("d neutro", f"{res['dn']:.2f} mm")
             c3.metric("G", f"{res['G']:.2f} mm"); c4.metric("α", f"{res['alpha_deg']:.2f}°")
             c5,c6,c7,c8 = st.columns(4)
-            c5.metric("R sector", f"{res['R_sec']:.2f} mm"); c6.metric("r sector", f"{res['r_sec']:.2f} mm")
-            c7.metric("L ext", f"{res['L_ext']:.2f} mm"); c8.metric("L int", f"{res['L_int']:.2f} mm")
-            st.info(f"Separación: {res['sep_ext']:.2f} mm")
-            if res["sep_ext"] > 100: st.warning("⚠️ Separación > 100 mm. Aumenta N.")
-            elif res["sep_ext"] < 25: st.warning("⚠️ Separación < 25 mm. Disminuye N.")
-            filas = [{"#":p["i"],"θ°":round(p["theta_deg"],3),"X":round(p["x_ext"],2),"Y":round(p["y_ext"],2),"Cuerda":round(p["cuerda_ext"],2),"Sagita":round(p["sagita_ext"],2),"Altura":round(p["altura_ralla"],2)} for p in res["puntos"]]
+            c5.metric("R", f"{res['R_sec']:.2f} mm"); c6.metric("r", f"{res['r_sec']:.2f} mm")
+            c7.metric("L", f"{res['L_ext']:.2f} mm"); c8.metric("l", f"{res['L_int']:.2f} mm")
+            st.info(f"Separación arco mayor: {res['sep_ext']:.2f} mm | arco menor: {res['sep_int']:.2f} mm")
+            if res["sep_ext"] > 100: st.warning("⚠️ Separación arco mayor > 100 mm. Aumenta N.")
+            elif res["sep_ext"] < 25: st.warning("⚠️ Separación arco mayor < 25 mm. Disminuye N.")
+            filas = [{
+                "#": p["i"], "θ°": round(p["theta_deg"],3),
+                "X": round(p["x_ext"],2), "Y": round(p["y_ext"],2),
+                "C. mayor": round(p["cuerda_ext"],2), "C. menor": round(p["cuerda_int"],2),
+                "Sag. mayor": round(p["sagita_ext"],2), "Sag. menor": round(p["sagita_int"],2),
+                "Altura": round(p["altura_ralla"],2)
+            } for p in res["puntos"]]
             st.dataframe(filas, use_container_width=True, hide_index=True)
 
             st.divider()
