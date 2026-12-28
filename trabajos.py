@@ -14,68 +14,47 @@ from mpl_toolkits.mplot3d import Axes3D
 UNIDAD_LABEL = {"pza": "pza", "m": "m", "m2": "m²"}
 
 def _parse_trazo(val):
-    """Acepta dict o str (JSON) y devuelve dict o None."""
-    if val is None:
-        return None
-    if isinstance(val, dict):
-        return val
+    if val is None: return None
+    if isinstance(val, dict): return val
     if isinstance(val, (bytes, bytearray)):
-        try:
-            return json.loads(val.decode("utf-8"))
-        except Exception:
-            return None
+        try: return json.loads(val.decode("utf-8"))
+        except Exception: return None
     if isinstance(val, str):
-        try:
-            return json.loads(val)
-        except Exception:
-            return None
+        try: return json.loads(val)
+        except Exception: return None
     return None
 
-# ─── MARCA DE AGUA ───
 def _marca_agua(c, width, height, texto, logo_img=None, alpha=0.10):
-    c.saveState()
-    c.setFillAlpha(alpha)
+    c.saveState(); c.setFillAlpha(alpha)
     if logo_img:
-        try:
-            c.drawImage(ImageReader(io.BytesIO(logo_img)), width/2 - 150, height/2 - 150, width=300, height=300, mask='auto', preserveAspectRatio=True)
-        except Exception:
-            pass
+        try: c.drawImage(ImageReader(io.BytesIO(logo_img)), width/2-150, height/2-150, width=300, height=300, mask='auto', preserveAspectRatio=True)
+        except Exception: pass
     c.setFont("Helvetica-Bold", 48)
-    c.translate(width/2, height/2)
-    c.rotate(45)
-    c.drawCentredString(0, 0, texto)
+    c.translate(width/2, height/2); c.rotate(45); c.drawCentredString(0, 0, texto)
     c.restoreState()
 
-# ─── ISOMÉTRICO 3D CHICO ───
 def _fig_isometrico_3d(D, d, H, unidad):
     fig = plt.figure(figsize=(3.5, 3.5))
     ax = fig.add_subplot(111, projection='3d')
     R, r = D/2, d/2
     theta = [i*2*math.pi/80 for i in range(81)]
     for z, rad in [(0, R), (H, r)]:
-        xs = [rad*math.cos(t) for t in theta]
-        ys = [rad*math.sin(t) for t in theta]
-        zs = [z]*len(theta)
+        xs = [rad*math.cos(t) for t in theta]; ys = [rad*math.sin(t) for t in theta]; zs = [z]*len(theta)
         ax.plot(xs, ys, zs, 'k-', linewidth=0.8)
     for t in [0, math.pi/2, math.pi, 3*math.pi/2]:
         ax.plot([R*math.cos(t), r*math.cos(t)], [R*math.sin(t), r*math.sin(t)], [0, H], 'k-', linewidth=0.6)
     ax.set_title(f"3D D={D:.0f} d={d:.0f} H={H:.0f}", fontsize=7)
     ax.set_xticks([]); ax.set_yticks([]); ax.set_zticks([])
-    buf = io.BytesIO()
-    plt.tight_layout()
-    plt.savefig(buf, format='png', dpi=120)
-    plt.close(fig); buf.seek(0)
+    buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=120); plt.close(fig); buf.seek(0)
     return buf
 
-# ─── ISOMÉTRICO 2D (ALZADO + PLANTA) ───
 def _fig_isometrico_2d(D, d, H, G, unidad):
     fig, axs = plt.subplots(1, 2, figsize=(10, 4))
     ax = axs[0]; R, r = D/2, d/2
     ax.plot([-R, R], [0, 0], 'k-'); ax.plot([-r, r], [H, H], 'k-')
     ax.plot([-R, -r], [0, H], 'k-'); ax.plot([R, r], [0, H], 'k-')
     ax.set_aspect('equal'); ax.set_title("Alzado")
-    ax.set_xlim(-R*1.5, R*1.5)
-    ax.set_ylim(-H*0.3, H*1.35)
+    ax.set_xlim(-R*1.5, R*1.5); ax.set_ylim(-H*0.3, H*1.35)
     ax.text(0, -H*0.16, f"D={D:.1f} {unidad}", ha='center')
     ax.text(0, H*1.18, f"d={d:.1f} {unidad}", ha='center')
     ax.text(R*0.85, H/2, f"G={G:.1f} {unidad}", ha='left')
@@ -86,11 +65,9 @@ def _fig_isometrico_2d(D, d, H, G, unidad):
     ax.plot([R*math.cos(t) for t in theta], [R*math.sin(t) for t in theta], 'k-')
     ax.plot([r*math.cos(t) for t in theta], [r*math.sin(t) for t in theta], 'k-')
     ax.set_aspect('equal'); ax.set_title("Planta"); ax.axis('off')
-    buf = io.BytesIO()
-    plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
+    buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
     return buf
 
-# ─── PLANTILLA DESPLEGADA ───
 def _fig_plantilla(puntos, R_sec, r_sec, alpha_deg, N, unidad):
     fig, ax = plt.subplots(figsize=(8, 8))
     ang = [math.radians(alpha_deg * i / 200) for i in range(201)]
@@ -108,15 +85,12 @@ def _fig_plantilla(puntos, R_sec, r_sec, alpha_deg, N, unidad):
     return buf
 
 def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_img=None, trazo_data=None):
-    buffer = io.BytesIO()
-    c = canvas.Canvas(buffer, pagesize=letter)
-    width, height = letter
-    cfg = config or {}
-    nombre = cfg.get("nombre_comercial") or nombre_taller
+    buffer = io.BytesIO(); c = canvas.Canvas(buffer, pagesize=letter); width, height = letter
+    cfg = config or {}; nombre = cfg.get("nombre_comercial") or nombre_taller
     folio = trabajo.get("folio") or f"TRAB-{trabajo.get('id')}"
     marca = f"{nombre} — {folio} — COPIA NO VÁLIDA SIN FIRMA"
 
-    # ─── HOJA 1: CLIENTE ───
+    # HOJA 1 CLIENTE
     _marca_agua(c, width, height, marca, logo_img)
     c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "ORDEN DE TRABAJO — CLIENTE")
     c.setFont("Helvetica", 10)
@@ -143,8 +117,7 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
     c.setFont("Helvetica-Bold", 12); c.drawString(50, y, "NOTAS:"); y -= 16
     c.setFont("Helvetica", 10)
     notas = trabajo.get("notas") or ""
-    for i in range(0, len(notas), 80):
-        c.drawString(50, y, notas[i:i+80]); y -= 14
+    for i in range(0, len(notas), 80): c.drawString(50, y, notas[i:i+80]); y -= 14
     y -= 24
     c.setFont("Helvetica-Bold", 12); c.drawString(50, y, "FIRMA CLIENTE"); c.drawString(320, y, "FIRMA TALLER"); y -= 30
     c.setFont("Helvetica", 11)
@@ -153,7 +126,7 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
     c.drawString(50, y, "Fecha: _____________________"); c.drawString(320, y, "Fecha: _____________________")
     c.showPage()
 
-    # ─── HOJA 2: OPERARIO ───
+    # HOJA 2 OPERARIO
     _marca_agua(c, width, height, marca, logo_img)
     c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "ORDEN DE TRABAJO — OPERARIO")
     c.setFont("Helvetica", 10)
@@ -175,8 +148,7 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
         y -= 6
     c.setFont("Helvetica-Bold", 12); c.drawString(50, y, "NOTAS:"); y -= 16
     c.setFont("Helvetica", 10)
-    for i in range(0, len(notas), 80):
-        c.drawString(50, y, notas[i:i+80]); y -= 14
+    for i in range(0, len(notas), 80): c.drawString(50, y, notas[i:i+80]); y -= 14
     y -= 24
     c.setFont("Helvetica-Bold", 12); c.drawString(50, y, "RECIBIÓ (Operario)"); c.drawString(320, y, "ENTREGÓ (Supervisor)"); y -= 30
     c.setFont("Helvetica", 11)
@@ -185,7 +157,7 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
     c.drawString(50, y, "Fecha: _____________________"); c.drawString(320, y, "Fecha: _____________________")
     c.showPage()
 
-    # ─── HOJA 3: ISOMÉTRICO (si hay trazo) ───
+    # HOJA 3 ISOMÉTRICO
     if trazo_data:
         _marca_agua(c, width, height, marca, logo_img)
         c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "VISTA ISOMÉTRICA")
@@ -205,7 +177,7 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
         c.drawString(50, y, f"N: {trazo_data['N']} | Separación: {trazo_data['sep_ext']:.2f} mm")
         c.showPage()
 
-        # ─── HOJA 4: PLANTILLA + TABLA ───
+        # HOJA 4 PLANTILLA + TABLA
         _marca_agua(c, width, height, marca, logo_img)
         c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "PLANTILLA DESPLEGADA (TRAZO)")
         c.setFont("Helvetica", 10); c.drawString(50, height-80, f"Taller: {nombre} | Folio: {folio} | N={trazo_data['N']} | α={trazo_data['alpha_deg']:.1f}°")
@@ -311,7 +283,7 @@ def mostrar(mi_taller):
         icono = "🟡" if estatus == "Pendiente" else ("🔵" if estatus == "En proceso" else ("🟢" if estatus == "Terminado" else "📤"))
         saldo = mo - anticipo
         st.markdown(f"**{icono} {folio or f'#{tid}'}** - {cli} | {desc} | Entrega: {f_ent} | Total: ${mo:,.2f} | Anticipo: ${anticipo:,.2f} | Saldo: ${saldo:,.2f} | {estatus}")
-        col_b1, col_b2, col_b3, col_b4, col_b5 = st.columns(5)
+        col_b1, col_b2, col_b3, col_b4 = st.columns(4)
         with col_b1:
             if estatus == "Pendiente" and st.button("▶️ Empezar", key=f"ini_{tid}"):
                 cur2 = conn.cursor(); cur2.execute("UPDATE trabajos SET estatus='En proceso' WHERE id=%s", (tid,)); conn.commit(); cur2.close(); st.rerun()
@@ -322,18 +294,6 @@ def mostrar(mi_taller):
             if estatus == "Terminado" and st.button("📤 Entregar", key=f"ent_{tid}"):
                 cur2 = conn.cursor(); cur2.execute("UPDATE trabajos SET estatus='Entregado' WHERE id=%s", (tid,)); conn.commit(); cur2.close(); st.rerun()
         with col_b4:
-            if st.button("📄 Imprimir 4 hojas", key=f"pdf_{tid}"):
-                cur2 = conn.cursor()
-                cur2.execute("SELECT producto, cantidad FROM trabajo_materiales WHERE trabajo_id=%s", (tid,)); mats = cur2.fetchall()
-                cur2.execute("SELECT resultado FROM trazos WHERE trabajo_id=%s ORDER BY id DESC LIMIT 1", (tid,)); tr_row = cur2.fetchone()
-                cur2.close()
-                trazo_data = _parse_trazo(tr_row[0]) if tr_row else None
-                td = {"id": tid, "cliente": cli, "descripcion": desc, "cantidad": cant, "fecha_entrega": f_ent,
-                      "precio": mo, "anticipo": anticipo, "notas": notas, "creado_en": str(creado),
-                      "folio": folio, "material_cliente": mat_cli, "trazador": trazador or ""}
-                pdf = generar_pdf_trabajo(td, mats, mi_taller, config=cfg, logo_img=logo_bytes(mi_taller), trazo_data=trazo_data)
-                st.download_button("📄 Descargar PDF", pdf, f"trabajo_{folio or tid}.pdf", "application/pdf", key=f"dl_{tid}")
-        with col_b5:
             if st.button("🧮 Trazo", key=f"trazo_{tid}"):
                 st.session_state["trazo_trabajo_id"] = tid
-                st.info("Ve a la pestaña 🧮 Trazos para calcular y guardar el trazo de este trabajo.")
+                st.info("Ve a la pestaña 🧮 Trazos para calcular/guardar/imprimir el trazo de este trabajo.")
