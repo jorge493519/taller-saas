@@ -33,26 +33,35 @@ def _marca_agua(c, width, height, texto, logo_img=None, alpha=0.10):
     c.translate(width/2, height/2); c.rotate(45); c.drawCentredString(0, 0, texto)
     c.restoreState()
 
-def _fig_isometrico_3d(D, d, H, unidad):
+def _fig_isometrico_3d(D, d, H, unidad, inclinado=False):
     fig = plt.figure(figsize=(3.5, 3.5))
     ax = fig.add_subplot(111, projection='3d')
     R, r = D/2, d/2
     theta = [i*2*math.pi/80 for i in range(81)]
-    for z, rad in [(0, R), (H, r)]:
-        xs = [rad*math.cos(t) for t in theta]; ys = [rad*math.sin(t) for t in theta]; zs = [z]*len(theta)
+    for z, rad, incl in [(0, R, False), (H, r, inclinado)]:
+        xs = [rad*math.cos(t) for t in theta]
+        ys = [rad*math.sin(t) for t in theta]
+        zs = [z + (0.2*H*math.cos(t) if incl else 0) for t in theta]
         ax.plot(xs, ys, zs, 'k-', linewidth=0.8)
     for t in [0, math.pi/2, math.pi, 3*math.pi/2]:
-        ax.plot([R*math.cos(t), r*math.cos(t)], [R*math.sin(t), r*math.sin(t)], [0, H], 'k-', linewidth=0.6)
+        zt = H + (0.2*H*math.cos(t) if inclinado else 0)
+        ax.plot([R*math.cos(t), r*math.cos(t)], [R*math.sin(t), r*math.sin(t)], [0, zt], 'k-', linewidth=0.6)
     ax.set_title(f"3D D={D:.0f} d={d:.0f} H={H:.0f}", fontsize=7)
     ax.set_xticks([]); ax.set_yticks([]); ax.set_zticks([])
     buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=120); plt.close(fig); buf.seek(0)
     return buf
 
-def _fig_isometrico_2d(D, d, H, G, unidad):
+def _fig_isometrico_2d(D, d, H, G, unidad, inclinado=False):
     fig, axs = plt.subplots(1, 2, figsize=(10, 4))
     ax = axs[0]; R, r = D/2, d/2
-    ax.plot([-R, R], [0, 0], 'k-'); ax.plot([-r, r], [H, H], 'k-')
-    ax.plot([-R, -r], [0, H], 'k-'); ax.plot([R, r], [0, H], 'k-')
+    ax.plot([-R, R], [0, 0], 'k-')
+    if inclinado:
+        ax.plot([-r, r], [H + 0.2*H, H - 0.2*H], 'k-')
+        ax.plot([-R, -r], [0, H + 0.2*H], 'k-')
+        ax.plot([R, r], [0, H - 0.2*H], 'k-')
+    else:
+        ax.plot([-r, r], [H, H], 'k-')
+        ax.plot([-R, -r], [0, H], 'k-'); ax.plot([R, r], [0, H], 'k-')
     ax.set_aspect('equal'); ax.set_title("Alzado")
     ax.set_xlim(-R*1.5, R*1.5); ax.set_ylim(-H*0.3, H*1.35)
     ax.text(0, -H*0.16, f"D={D:.1f} {unidad}", ha='center')
@@ -83,7 +92,6 @@ def _fig_plantilla(puntos, R_sec, r_sec, alpha_deg, N, unidad, gap_ext=None, gap
         p1 = puntos[i]; p2 = puntos[i+1]
         ax.plot([p1["x_ext"], p2["x_ext"]], [p1["y_ext"], p2["y_ext"]], 'r-', linewidth=0.8)
         ax.plot([p1["x_int"], p2["x_int"]], [p1["y_int"], p2["y_int"]], 'c-', linewidth=0.8)
-    # Cierre (gap) entre punto 0 y punto N
     if len(puntos) > 1:
         p0 = puntos[0]; pN = puntos[-1]
         ax.plot([p0["x_ext"], pN["x_ext"]], [p0["y_ext"], pN["y_ext"]], 'm--', linewidth=1.0)
@@ -99,6 +107,20 @@ def _fig_plantilla(puntos, R_sec, r_sec, alpha_deg, N, unidad, gap_ext=None, gap
     ax.text(R_sec*0.30, -R_sec*0.015, 'X', fontsize=10, color='gray')
     ax.text(-R_sec*0.02, R_sec*0.30, 'Y', fontsize=10, color='gray')
     ax.set_aspect('equal'); ax.set_title(f"Plantilla (N={N}, α={alpha_deg:.1f}°)", fontsize=12)
+    ax.axis('off')
+    buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
+    return buf
+
+def _fig_plantilla_triangulada(trazo_data):
+    fig, ax = plt.subplots(figsize=(10, 10))
+    puntos = trazo_data["puntos"]
+    xb = [p["xb"] for p in puntos]; yb = [p["yb"] for p in puntos]
+    ax.plot(xb + [xb[0]], yb + [yb[0]], 'b-', linewidth=1.0)
+    xt = [p["xt"] for p in puntos]; yt = [p["yt"] for p in puntos]
+    ax.plot(xt + [xt[0]], yt + [yt[0]], 'g-', linewidth=1.0)
+    for p in puntos:
+        ax.plot([p["xb"], p["xt"]], [p["yb"], p["yt"]], 'r--', linewidth=0.7)
+    ax.set_aspect('equal'); ax.set_title("Plantilla triangulada (cono inclinado)", fontsize=12)
     ax.axis('off')
     buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
     return buf
@@ -178,56 +200,76 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
 
     # HOJA 3 ISOMÉTRICO
     if trazo_data:
+        inclinado = trazo_data.get("tipo") == "cono_truncado_inclinado"
         _marca_agua(c, width, height, marca, logo_img)
         c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "VISTA ISOMÉTRICA")
         c.setFont("Helvetica", 10); c.drawString(50, height-80, f"Taller: {nombre} | Folio: {folio}")
         c.line(50, height-100, width-50, height-100)
-        img2d = _fig_isometrico_2d(trazo_data["D"], trazo_data["d"], trazo_data["H"], trazo_data["G"], trazo_data["unidad"])
+        img2d = _fig_isometrico_2d(trazo_data["D"], trazo_data["d"], trazo_data["H"], trazo_data.get("G", 0), trazo_data["unidad"], inclinado=inclinado)
         c.drawImage(ImageReader(img2d), 50, height-420, width=width-100, height=300, preserveAspectRatio=True)
-        img3d = _fig_isometrico_3d(trazo_data["D"], trazo_data["d"], trazo_data["H"], trazo_data["unidad"])
+        img3d = _fig_isometrico_3d(trazo_data["D"], trazo_data["d"], trazo_data["H"], trazo_data["unidad"], inclinado=inclinado)
         c.drawImage(ImageReader(img3d), width-210, height-230, width=160, height=160, preserveAspectRatio=True)
         y = height-460
         c.setFont("Helvetica-Bold", 12); c.drawString(50, y, "RESUMEN DEL CÁLCULO"); y -= 18
         c.setFont("Helvetica", 10)
-        c.drawString(50, y, f"D neutro: {trazo_data['Dn']:.2f} mm | d neutro: {trazo_data['dn']:.2f} mm"); y -= 14
-        c.drawString(50, y, f"G: {trazo_data['G']:.2f} mm | α: {trazo_data['alpha_deg']:.2f}°"); y -= 14
-        c.drawString(50, y, f"R = {trazo_data['R_sec']:.2f} mm | r = {trazo_data['r_sec']:.2f} mm"); y -= 14
-        c.drawString(50, y, f"L = {trazo_data['L_ext']:.2f} mm | l = {trazo_data['L_int']:.2f} mm"); y -= 14
-        c.drawString(50, y, f"Cierre mayor = {trazo_data.get('gap_ext',0):.2f} mm | Cierre menor = {trazo_data.get('gap_int',0):.2f} mm"); y -= 14
-        c.drawString(50, y, f"N: {trazo_data['N']} | Separación: {trazo_data['sep_ext']:.2f} mm")
+        if inclinado:
+            c.drawString(50, y, f"D = {trazo_data['D']:.2f} mm | d = {trazo_data['d']:.2f} mm | H = {trazo_data['H']:.2f} mm"); y -= 14
+            c.drawString(50, y, f"Inclinación: {trazo_data.get('modo_incl')} = {trazo_data.get('valor_incl')}"); y -= 14
+            c.drawString(50, y, f"N: {trazo_data['N']} | Plantilla por triangulación")
+        else:
+            c.drawString(50, y, f"D neutro: {trazo_data['Dn']:.2f} mm | d neutro: {trazo_data['dn']:.2f} mm"); y -= 14
+            c.drawString(50, y, f"G: {trazo_data['G']:.2f} mm | α: {trazo_data['alpha_deg']:.2f}°"); y -= 14
+            c.drawString(50, y, f"R = {trazo_data['R_sec']:.2f} mm | r = {trazo_data['r_sec']:.2f} mm"); y -= 14
+            c.drawString(50, y, f"L = {trazo_data['L_ext']:.2f} mm | l = {trazo_data['L_int']:.2f} mm"); y -= 14
+            c.drawString(50, y, f"Cierre mayor = {trazo_data.get('gap_ext',0):.2f} mm | Cierre menor = {trazo_data.get('gap_int',0):.2f} mm"); y -= 14
+            c.drawString(50, y, f"N: {trazo_data['N']} | Separación: {trazo_data['sep_ext']:.2f} mm")
         c.showPage()
 
         # HOJA 4 PLANTILLA + TABLA
         _marca_agua(c, width, height, marca, logo_img)
-        c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "PLANTILLA DESPLEGADA (TRAZO)")
-        c.setFont("Helvetica", 10); c.drawString(50, height-80, f"Taller: {nombre} | Folio: {folio} | N={trazo_data['N']} | α={trazo_data['alpha_deg']:.1f}°")
-        c.line(50, height-100, width-50, height-100)
-        c.setFont("Helvetica-Bold", 10)
-        c.drawString(50, height-118, f"R = {trazo_data['R_sec']:.2f} mm | r = {trazo_data['r_sec']:.2f} mm | "
-                                      f"L = {trazo_data['L_ext']:.2f} mm | l = {trazo_data['L_int']:.2f} mm | α = {trazo_data['alpha_deg']:.1f}°")
-        c.drawString(50, height-132, f"Cierre mayor = {trazo_data.get('gap_ext',0):.2f} mm | Cierre menor = {trazo_data.get('gap_int',0):.2f} mm")
-        imgp = _fig_plantilla(trazo_data["puntos"], trazo_data["R_sec"], trazo_data["r_sec"], trazo_data["alpha_deg"], trazo_data["N"], trazo_data["unidad"], gap_ext=trazo_data.get("gap_ext"), gap_int=trazo_data.get("gap_int"))
-        c.drawImage(ImageReader(imgp), 50, height-600, width=width-100, height=455, preserveAspectRatio=True)
-        y = height-615
-        c.setFont("Helvetica-Bold", 8)
-        c.drawString(40, y, "#"); c.drawString(58, y, "θ°"); c.drawString(95, y, "X"); c.drawString(145, y, "Y")
-        c.drawString(195, y, "C. mayor"); c.drawString(255, y, "C. menor")
-        c.drawString(315, y, "Sag. may"); c.drawString(370, y, "Sag. men"); c.drawString(425, y, "Altura")
-        y -= 10; c.setFont("Helvetica", 7)
-        for p in trazo_data["puntos"]:
-            c.drawString(40, y, str(p["i"]))
-            c.drawString(58, y, f"{p['theta_deg']:.1f}")
-            c.drawString(95, y, f"{p['x_ext']:.1f}")
-            c.drawString(145, y, f"{p['y_ext']:.1f}")
-            c.drawString(195, y, f"{p.get('cuerda_ext',0):.1f}")
-            c.drawString(255, y, f"{p.get('cuerda_int',0):.1f}")
-            c.drawString(315, y, f"{p.get('sagita_ext',0):.2f}")
-            c.drawString(370, y, f"{p.get('sagita_int',0):.2f}")
-            c.drawString(425, y, f"{p['altura_ralla']:.1f}")
-            y -= 10
-            if y < 60:
-                c.showPage(); _marca_agua(c, width, height, marca, logo_img); y = height-60; c.setFont("Helvetica", 7)
-        c.showPage()
+        if inclinado:
+            c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "PLANTILLA DESPLEGADA (TRAZO INCLINADO)")
+            c.setFont("Helvetica", 10); c.drawString(50, height-80, f"Taller: {nombre} | Folio: {folio} | N={trazo_data['N']}")
+            c.line(50, height-100, width-50, height-100)
+            imgp = _fig_plantilla_triangulada(trazo_data)
+            c.drawImage(ImageReader(imgp), 50, height-600, width=width-100, height=455, preserveAspectRatio=True)
+            y = height-615
+            c.setFont("Helvetica-Bold", 8)
+            c.drawString(40, y, "#"); c.drawString(58, y, "φ°"); c.drawString(95, y, "L real"); c.drawString(160, y, "C. base"); c.drawString(230, y, "C. boca")
+            y -= 10; c.setFont("Helvetica", 7)
+            for p in trazo_data["puntos"]:
+                c.drawString(40, y, str(p["i"])); c.drawString(58, y, f"{p['phi_deg']:.1f}"); c.drawString(95, y, f"{p['L_real']:.1f}")
+                c.drawString(160, y, f"{p.get('cuerda_base',0):.1f}"); c.drawString(230, y, f"{p.get('cuerda_boca',0):.1f}")
+                y -= 10
+                if y < 60:
+                    c.showPage(); _marca_agua(c, width, height, marca, logo_img); y = height-60; c.setFont("Helvetica", 7)
+            c.showPage()
+        else:
+            c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "PLANTILLA DESPLEGADA (TRAZO)")
+            c.setFont("Helvetica", 10); c.drawString(50, height-80, f"Taller: {nombre} | Folio: {folio} | N={trazo_data['N']} | α={trazo_data['alpha_deg']:.1f}°")
+            c.line(50, height-100, width-50, height-100)
+            c.setFont("Helvetica-Bold", 10)
+            c.drawString(50, height-118, f"R = {trazo_data['R_sec']:.2f} mm | r = {trazo_data['r_sec']:.2f} mm | "
+                                          f"L = {trazo_data['L_ext']:.2f} mm | l = {trazo_data['L_int']:.2f} mm | α = {trazo_data['alpha_deg']:.1f}°")
+            c.drawString(50, height-132, f"Cierre mayor = {trazo_data.get('gap_ext',0):.2f} mm | Cierre menor = {trazo_data.get('gap_int',0):.2f} mm")
+            imgp = _fig_plantilla(trazo_data["puntos"], trazo_data["R_sec"], trazo_data["r_sec"], trazo_data["alpha_deg"], trazo_data["N"], trazo_data["unidad"], gap_ext=trazo_data.get("gap_ext"), gap_int=trazo_data.get("gap_int"))
+            c.drawImage(ImageReader(imgp), 50, height-600, width=width-100, height=455, preserveAspectRatio=True)
+            y = height-615
+            c.setFont("Helvetica-Bold", 8)
+            c.drawString(40, y, "#"); c.drawString(58, y, "θ°"); c.drawString(95, y, "X"); c.drawString(145, y, "Y")
+            c.drawString(195, y, "C. mayor"); c.drawString(255, y, "C. menor")
+            c.drawString(315, y, "Sag. may"); c.drawString(370, y, "Sag. men"); c.drawString(425, y, "Altura")
+            y -= 10; c.setFont("Helvetica", 7)
+            for p in trazo_data["puntos"]:
+                c.drawString(40, y, str(p["i"])); c.drawString(58, y, f"{p['theta_deg']:.1f}")
+                c.drawString(95, y, f"{p['x_ext']:.1f}"); c.drawString(145, y, f"{p['y_ext']:.1f}")
+                c.drawString(195, y, f"{p.get('cuerda_ext',0):.1f}"); c.drawString(255, y, f"{p.get('cuerda_int',0):.1f}")
+                c.drawString(315, y, f"{p.get('sagita_ext',0):.2f}"); c.drawString(370, y, f"{p.get('sagita_int',0):.2f}")
+                c.drawString(425, y, f"{p['altura_ralla']:.1f}")
+                y -= 10
+                if y < 60:
+                    c.showPage(); _marca_agua(c, width, height, marca, logo_img); y = height-60; c.setFont("Helvetica", 7)
+            c.showPage()
     c.save(); buffer.seek(0); return buffer
 
 def mostrar(mi_taller):
