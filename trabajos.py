@@ -74,9 +74,12 @@ def _fig_isometrico_2d(D, d, H, G, unidad):
     ax.plot([-R, R], [0, 0], 'k-'); ax.plot([-r, r], [H, H], 'k-')
     ax.plot([-R, -r], [0, H], 'k-'); ax.plot([R, r], [0, H], 'k-')
     ax.set_aspect('equal'); ax.set_title("Alzado")
-    ax.text(0, -H*0.12, f"D={D:.1f} {unidad}", ha='center')
-    ax.text(0, H*1.08, f"d={d:.1f} {unidad}", ha='center')
-    ax.text(R*0.55, H/2, f"G={G:.1f} {unidad}", ha='left')
+    ax.set_xlim(-R*1.5, R*1.5)
+    ax.set_ylim(-H*0.3, H*1.35)
+    ax.text(0, -H*0.16, f"D={D:.1f} {unidad}", ha='center')
+    ax.text(0, H*1.18, f"d={d:.1f} {unidad}", ha='center')
+    ax.text(R*0.85, H/2, f"G={G:.1f} {unidad}", ha='left')
+    ax.text(-R*0.95, H/2, f"H={H:.1f} {unidad}", ha='right')
     ax.axis('off')
     ax = axs[1]
     theta = [i*2*math.pi/100 for i in range(101)]
