@@ -28,6 +28,8 @@ def _calcular_cono_truncado_paralelo(D, d, H, e, ref, N, unidad):
     L_int = r_sec * alpha_rad
     sep_ext = L_ext / N if N > 0 else 0
     sep_int = L_int / N if N > 0 else 0
+    gap_ext = 2 * R_sec * math.sin(math.radians(max((360.0 - alpha_deg), 0.0) / 2.0))
+    gap_int = 2 * r_sec * math.sin(math.radians(max((360.0 - alpha_deg), 0.0) / 2.0))
     puntos = []
     dtheta_deg = alpha_deg / N if N > 0 else 0
     dtheta_rad = math.radians(dtheta_deg)
@@ -55,6 +57,7 @@ def _calcular_cono_truncado_paralelo(D, d, H, e, ref, N, unidad):
     return {"Dn": Dn, "dn": dn, "R": R, "r": r, "G": G, "R_sec": R_sec, "r_sec": r_sec,
             "alpha_deg": alpha_deg, "L_ext": L_ext, "L_int": L_int,
             "sep_ext": sep_ext, "sep_int": sep_int,
+            "gap_ext": gap_ext, "gap_int": gap_int,
             "puntos": puntos, "N": N, "unidad": unidad,
             "D": D_mm, "d": d_mm, "H": H_mm}
 
@@ -121,6 +124,7 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
             c5.metric("R", f"{res['R_sec']:.2f} mm"); c6.metric("r", f"{res['r_sec']:.2f} mm")
             c7.metric("L", f"{res['L_ext']:.2f} mm"); c8.metric("l", f"{res['L_int']:.2f} mm")
             st.info(f"Separación arco mayor: {res['sep_ext']:.2f} mm | arco menor: {res['sep_int']:.2f} mm")
+            st.info(f"Cierre (gap) mayor: {res.get('gap_ext',0):.2f} mm | menor: {res.get('gap_int',0):.2f} mm")
             if res["sep_ext"] > 100: st.warning("⚠️ Separación arco mayor > 100 mm. Aumenta N.")
             elif res["sep_ext"] < 25: st.warning("⚠️ Separación arco mayor < 25 mm. Disminuye N.")
             filas = [{
