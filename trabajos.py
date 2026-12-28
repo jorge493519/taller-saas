@@ -68,7 +68,7 @@ def _fig_isometrico_2d(D, d, H, G, unidad):
     buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
     return buf
 
-def _fig_plantilla(puntos, R_sec, r_sec, alpha_deg, N, unidad):
+def _fig_plantilla(puntos, R_sec, r_sec, alpha_deg, N, unidad, gap_ext=None, gap_int=None):
     fig, ax = plt.subplots(figsize=(10, 10))
     ang = [math.radians(alpha_deg * i / 200) for i in range(201)]
     xs_ext = [R_sec*math.sin(a) for a in ang]; ys_ext = [R_sec*math.cos(a) for a in ang]
@@ -79,22 +79,25 @@ def _fig_plantilla(puntos, R_sec, r_sec, alpha_deg, N, unidad):
         a = math.radians(p["theta_deg"])
         ax.plot([r_sec*math.sin(a), R_sec*math.sin(a)], [r_sec*math.cos(a), R_sec*math.cos(a)], 'g--', linewidth=0.5)
         ax.text(R_sec*math.sin(a)*1.015, R_sec*math.cos(a)*1.015, str(p["i"]), fontsize=6, ha='center')
-    # Cuerdas mayor (rojo) y menor (azul) entre puntos consecutivos
     for i in range(len(puntos) - 1):
         p1 = puntos[i]; p2 = puntos[i+1]
         ax.plot([p1["x_ext"], p2["x_ext"]], [p1["y_ext"], p2["y_ext"]], 'r-', linewidth=0.8)
         ax.plot([p1["x_int"], p2["x_int"]], [p1["y_int"], p2["y_int"]], 'c-', linewidth=0.8)
-    # Ejes X/Y
+    # Cierre (gap) entre punto 0 y punto N
+    if len(puntos) > 1:
+        p0 = puntos[0]; pN = puntos[-1]
+        ax.plot([p0["x_ext"], pN["x_ext"]], [p0["y_ext"], pN["y_ext"]], 'm--', linewidth=1.0)
+        ax.plot([p0["x_int"], pN["x_int"]], [p0["y_int"], pN["y_int"]], 'm--', linewidth=1.0)
+        if gap_ext is not None:
+            mx = (p0["x_ext"] + pN["x_ext"]) / 2; my = (p0["y_ext"] + pN["y_ext"]) / 2
+            ax.text(mx*1.08, my*1.08, f"Cierre mayor = {gap_ext:.1f} {unidad}", fontsize=8, color='magenta', ha='center')
+        if gap_int is not None:
+            mx = (p0["x_int"] + pN["x_int"]) / 2; my = (p0["y_int"] + pN["y_int"]) / 2
+            ax.text(mx*0.92, my*0.92, f"Cierre menor = {gap_int:.1f} {unidad}", fontsize=8, color='magenta', ha='center')
     ax.annotate('', xy=(R_sec*0.28, 0), xytext=(0, 0), arrowprops=dict(arrowstyle='->', color='gray', lw=0.9))
     ax.annotate('', xy=(0, R_sec*0.28), xytext=(0, 0), arrowprops=dict(arrowstyle='->', color='gray', lw=0.9))
     ax.text(R_sec*0.30, -R_sec*0.015, 'X', fontsize=10, color='gray')
     ax.text(-R_sec*0.02, R_sec*0.30, 'Y', fontsize=10, color='gray')
-    # Etiquetas de cuerdas (en el medio del arco)
-    if len(puntos) > 1:
-        mid = len(puntos)//2
-        a_mid = math.radians((puntos[mid-1]["theta_deg"] + puntos[mid]["theta_deg"]) / 2)
-        ax.text(R_sec*1.08*math.sin(a_mid), R_sec*1.08*math.cos(a_mid), "Cuerda mayor", fontsize=8, color='red', ha='center')
-        ax.text(r_sec*0.92*math.sin(a_mid), r_sec*0.92*math.cos(a_mid), "Cuerda menor", fontsize=8, color='cyan', ha='center')
     ax.set_aspect('equal'); ax.set_title(f"Plantilla (N={N}, α={alpha_deg:.1f}°)", fontsize=12)
     ax.axis('off')
     buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
@@ -190,6 +193,7 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
         c.drawString(50, y, f"G: {trazo_data['G']:.2f} mm | α: {trazo_data['alpha_deg']:.2f}°"); y -= 14
         c.drawString(50, y, f"R = {trazo_data['R_sec']:.2f} mm | r = {trazo_data['r_sec']:.2f} mm"); y -= 14
         c.drawString(50, y, f"L = {trazo_data['L_ext']:.2f} mm | l = {trazo_data['L_int']:.2f} mm"); y -= 14
+        c.drawString(50, y, f"Cierre mayor = {trazo_data.get('gap_ext',0):.2f} mm | Cierre menor = {trazo_data.get('gap_int',0):.2f} mm"); y -= 14
         c.drawString(50, y, f"N: {trazo_data['N']} | Separación: {trazo_data['sep_ext']:.2f} mm")
         c.showPage()
 
@@ -201,8 +205,9 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
         c.setFont("Helvetica-Bold", 10)
         c.drawString(50, height-118, f"R = {trazo_data['R_sec']:.2f} mm | r = {trazo_data['r_sec']:.2f} mm | "
                                       f"L = {trazo_data['L_ext']:.2f} mm | l = {trazo_data['L_int']:.2f} mm | α = {trazo_data['alpha_deg']:.1f}°")
-        imgp = _fig_plantilla(trazo_data["puntos"], trazo_data["R_sec"], trazo_data["r_sec"], trazo_data["alpha_deg"], trazo_data["N"], trazo_data["unidad"])
-        c.drawImage(ImageReader(imgp), 50, height-600, width=width-100, height=470, preserveAspectRatio=True)
+        c.drawString(50, height-132, f"Cierre mayor = {trazo_data.get('gap_ext',0):.2f} mm | Cierre menor = {trazo_data.get('gap_int',0):.2f} mm")
+        imgp = _fig_plantilla(trazo_data["puntos"], trazo_data["R_sec"], trazo_data["r_sec"], trazo_data["alpha_deg"], trazo_data["N"], trazo_data["unidad"], gap_ext=trazo_data.get("gap_ext"), gap_int=trazo_data.get("gap_int"))
+        c.drawImage(ImageReader(imgp), 50, height-600, width=width-100, height=455, preserveAspectRatio=True)
         y = height-615
         c.setFont("Helvetica-Bold", 8)
         c.drawString(40, y, "#"); c.drawString(58, y, "θ°"); c.drawString(95, y, "X"); c.drawString(145, y, "Y")
