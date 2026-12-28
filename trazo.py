@@ -50,60 +50,17 @@ def _calcular_cono_truncado_paralelo(D, d, H, e, ref, N, unidad):
             "puntos": puntos, "N": N, "unidad": unidad,
             "D": D_mm, "d": d_mm, "H": H_mm}
 
-def _fig_isometrico_3d(D, d, H, unidad):
-    fig = plt.figure(figsize=(3.5, 3.5))
-    ax = fig.add_subplot(111, projection='3d')
-    R, r = D/2, d/2
-    theta = [i*2*math.pi/80 for i in range(81)]
-    for z, rad in [(0, R), (H, r)]:
-        xs = [rad*math.cos(t) for t in theta]
-        ys = [rad*math.sin(t) for t in theta]
-        zs = [z]*len(theta)
-        ax.plot(xs, ys, zs, 'k-', linewidth=0.8)
-    for t in [0, math.pi/2, math.pi, 3*math.pi/2]:
-        ax.plot([R*math.cos(t), r*math.cos(t)], [R*math.sin(t), r*math.sin(t)], [0, H], 'k-', linewidth=0.6)
-    ax.set_title(f"3D D={D:.0f} d={d:.0f} H={H:.0f}", fontsize=7)
-    ax.set_xticks([]); ax.set_yticks([]); ax.set_zticks([])
-    buf = io.BytesIO()
-    plt.tight_layout()
-    plt.savefig(buf, format='png', dpi=120)
-    plt.close(fig); buf.seek(0)
-    return buf
-
-def _fig_isometrico_2d(D, d, H, G, unidad):
-    fig, axs = plt.subplots(1, 2, figsize=(10, 4))
-    ax = axs[0]; R, r = D/2, d/2
-    ax.plot([-R, R], [0, 0], 'k-'); ax.plot([-r, r], [H, H], 'k-')
-    ax.plot([-R, -r], [0, H], 'k-'); ax.plot([R, r], [0, H], 'k-')
-    ax.set_aspect('equal'); ax.set_title("Alzado")
-    ax.text(0, -H*0.12, f"D={D:.1f} {unidad}", ha='center')
-    ax.text(0, H*1.08, f"d={d:.1f} {unidad}", ha='center')
-    ax.text(R*0.55, H/2, f"G={G:.1f} {unidad}", ha='left')
-    ax.axis('off')
-    ax = axs[1]
-    theta = [i*2*math.pi/100 for i in range(101)]
-    ax.plot([R*math.cos(t) for t in theta], [R*math.sin(t) for t in theta], 'k-')
-    ax.plot([r*math.cos(t) for t in theta], [r*math.sin(t) for t in theta], 'k-')
-    ax.set_aspect('equal'); ax.set_title("Planta"); ax.axis('off')
-    buf = io.BytesIO()
-    plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
-    return buf
-
-def _fig_plantilla(puntos, R_sec, r_sec, alpha_deg, N, unidad):
-    fig, ax = plt.subplots(figsize=(8, 8))
-    ang = [math.radians(alpha_deg * i / 200) for i in range(201)]
-    xs_ext = [R_sec*math.sin(a) for a in ang]; ys_ext = [R_sec*math.cos(a) for a in ang]
-    xs_int = [r_sec*math.sin(a) for a in ang]; ys_int = [r_sec*math.cos(a) for a in ang]
-    ax.plot(xs_ext, ys_ext, 'b-'); ax.plot(xs_int, ys_int, 'b-')
-    ax.plot([0, xs_ext[0]], [0, ys_ext[0]], 'b-'); ax.plot([0, xs_ext[-1]], [0, ys_ext[-1]], 'b-')
-    for p in puntos:
-        a = math.radians(p["theta_deg"])
-        ax.plot([r_sec*math.sin(a), R_sec*math.sin(a)], [r_sec*math.cos(a), R_sec*math.cos(a)], 'g--', linewidth=0.6)
-        ax.text(R_sec*math.sin(a)*1.02, R_sec*math.cos(a)*1.02, str(p["i"]), fontsize=7, ha='center')
-    ax.set_aspect('equal'); ax.set_title(f"Plantilla (N={N}, α={alpha_deg:.1f}°)")
-    ax.axis('off')
-    buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
-    return buf
+def guardar_trazo(mi_taller, trabajo_id, parametros, resultado, usuario):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT INTO trazos (tenant_id, trabajo_id, tipo_trazo, parametros, resultado, usuario)
+        VALUES (%s, %s, 'cono_truncado_paralelo', %s, %s, %s)
+        RETURNING id
+    """, (mi_taller, trabajo_id, json.dumps(parametros), json.dumps(resultado), usuario))
+    tid = cursor.fetchone()[0]
+    conn.commit(); cursor.close()
+    return tid
 
 def mostrar(mi_taller, tipo_negocio="paileria"):
     st.subheader("🧮 Trazos de Pailería")
@@ -139,7 +96,29 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
             c5.metric("R sector", f"{res['R_sec']:.2f} mm"); c6.metric("r sector", f"{res['r_sec']:.2f} mm")
             c7.metric("L ext", f"{res['L_ext']:.2f} mm"); c8.metric("L int", f"{res['L_int']:.2f} mm")
             st.info(f"Separación: {res['sep_ext']:.2f} mm")
+            if res["sep_ext"] > 100:
+                st.warning("⚠️ Separación > 100 mm. Aumenta N para mejor aproximación.")
+            elif res["sep_ext"] < 25:
+                st.warning("⚠️ Separación < 25 mm. Disminuye N para trazar más cómodo.")
             filas = [{"#":p["i"],"θ°":round(p["theta_deg"],3),"X":round(p["x_ext"],2),"Y":round(p["y_ext"],2),"Cuerda":round(p["cuerda_ext"],2),"Sagita":round(p["sagita_ext"],2),"Altura":round(p["altura_ralla"],2)} for p in res["puntos"]]
             st.dataframe(filas, use_container_width=True, hide_index=True)
+
+            # Guardar en trabajo
+            st.divider()
+            st.markdown("### Guardar trazo en un trabajo")
+            conn = get_db(); cursor = conn.cursor()
+            cursor.execute("SELECT id, folio, descripcion FROM trabajos WHERE tenant_id = %s ORDER BY id DESC LIMIT 20", (mi_taller,))
+            trabajos = cursor.fetchall(); cursor.close()
+            opciones = [(t[0], f"{t[1] or t[0]} - {t[2][:40]}") for t in trabajos] if trabajos else []
+            if opciones:
+                labels = [o[1] for o in opciones]
+                sel = st.selectbox("Trabajo", labels, key="trazo_trabajo_sel")
+                id_trabajo = opciones[labels.index(sel)][0]
+                if st.button("💾 Guardar trazo en este trabajo", type="primary"):
+                    usuario = st.session_state.get("username", "")
+                    tid = guardar_trazo(mi_taller, id_trabajo, st.session_state.get("trazo_parametros", {}), res, usuario)
+                    st.success(f"✅ Trazo guardado (ID {tid}) en trabajo {id_trabajo}.")
+            else:
+                st.info("No hay trabajos registrados para asociar el trazo.")
     with tab_cnc:
         st.info("⚙️ DXF/SVG próximamente.")
