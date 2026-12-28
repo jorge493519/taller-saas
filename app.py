@@ -18,6 +18,8 @@ import historial
 import admin
 import ordenes
 import trabajos
+import config
+import trazo
 
 st.set_page_config(page_title="Taller SaaS", page_icon="🏭", layout="wide")
 
@@ -26,7 +28,7 @@ conn = utils.get_db()
 
 # ─── LOGIN Y REGISTRO ───
 with open('auth_config.yaml') as file:
-    config = yaml.load(file, Loader=SafeLoader)
+    config_yaml = yaml.load(file, Loader=SafeLoader)
 
 TIPOS_NEGOCIO = {
     "taller":    "🏭 Taller de submaquila / CNC / soldadura industrial",
@@ -317,8 +319,8 @@ else:
         if tipo_negocio == "taller":
             if mi_rol == "admin":
                 tabs = dict(zip(
-                    ["dashboard","recibir","ordenes","ensamble","entregar","inventario","facturacion","historial","empleados","catalogos","correcciones"],
-                    st.tabs(["🏠 Dashboard","📥 Recibir","🧾 Órdenes","🛠️ Ensamble","📤 Entregar","📦 Inventario","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos","🛠️ Correcciones"])
+                    ["dashboard","recibir","ordenes","ensamble","entregar","inventario","facturacion","historial","empleados","catalogos","correcciones","config"],
+                    st.tabs(["🏠 Dashboard","📥 Recibir","🧾 Órdenes","🛠️ Ensamble","📤 Entregar","📦 Inventario","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos","🛠️ Correcciones","⚙️ Configuración"])
                 ))
             elif mi_rol == "almacen":
                 tabs = dict(zip(
@@ -331,22 +333,34 @@ else:
                     st.tabs(["🏠 Dashboard","💵 Facturación","📊 Historial"])
                 ))
         else:
-            # Modo Oficio (herreria, paileria, imprenta, mecanico, otro) - SIMPLIFICADO
+            # Modo Oficio (herreria, paileria, imprenta, mecanico, otro)
             if mi_rol == "admin":
-                tabs = dict(zip(
-                    ["dashboard","trabajos","recibir","inventario","facturacion","historial","empleados","catalogos"],
-                    st.tabs(["🏠 Dashboard","📝 Trabajos","📥 Recibir","📦 Inventario","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos"])
-                ))
+                if tipo_negocio == "paileria":
+                    tabs = dict(zip(
+                        ["dashboard","trabajos","recibir","inventario","trazos","facturacion","historial","empleados","catalogos","config"],
+                        st.tabs(["🏠 Dashboard","📝 Trabajos","📥 Recibir","📦 Inventario","🧮 Trazos","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos","⚙️ Configuración"])
+                    ))
+                else:
+                    tabs = dict(zip(
+                        ["dashboard","trabajos","recibir","inventario","facturacion","historial","empleados","catalogos","config"],
+                        st.tabs(["🏠 Dashboard","📝 Trabajos","📥 Recibir","📦 Inventario","💵 Facturación","📊 Historial","👥 Empleados","📋 Catálogos","⚙️ Configuración"])
+                    ))
             elif mi_rol == "almacen":
                 tabs = dict(zip(
                     ["trabajos","recibir","inventario","historial"],
                     st.tabs(["📝 Trabajos","📥 Recibir","📦 Inventario","📊 Historial"])
                 ))
             elif mi_rol in ["disenador", "trazador", "roladero", "operador_plasma", "operador", "soldador", "mecanico"]:
-                tabs = dict(zip(
-                    ["trabajos","inventario","historial"],
-                    st.tabs(["📝 Trabajos","📦 Inventario","📊 Historial"])
-                ))
+                if tipo_negocio == "paileria" and mi_rol in ["trazador", "roladero", "operador_plasma"]:
+                    tabs = dict(zip(
+                        ["trabajos","inventario","trazos","historial"],
+                        st.tabs(["📝 Trabajos","📦 Inventario","🧮 Trazos","📊 Historial"])
+                    ))
+                else:
+                    tabs = dict(zip(
+                        ["trabajos","inventario","historial"],
+                        st.tabs(["📝 Trabajos","📦 Inventario","📊 Historial"])
+                    ))
             elif mi_rol in ["contador", "calidad"]:
                 tabs = dict(zip(
                     ["dashboard","facturacion","historial"],
@@ -375,6 +389,9 @@ else:
         if "inventario" in tabs:
             with tabs["inventario"]: inventario.mostrar(mi_taller, tipo_negocio)
 
+        if "trazos" in tabs:
+            with tabs["trazos"]: trazo.mostrar(mi_taller, tipo_negocio)
+
         if "facturacion" in tabs:
             with tabs["facturacion"]: facturacion.mostrar(mi_taller)
 
@@ -389,3 +406,6 @@ else:
 
         if "correcciones" in tabs:
             with tabs["correcciones"]: admin.mostrar_correcciones(mi_taller)
+
+        if "config" in tabs:
+            with tabs["config"]: config.mostrar(mi_taller)
