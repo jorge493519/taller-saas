@@ -68,43 +68,23 @@ def _fig_isometrico_2d(D, d, H, G, unidad):
     buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
     return buf
 
-def _fig_plantilla(puntos, R_sec, r_sec, alpha_deg, N, unidad, L_ext=None, L_int=None):
-    fig, ax = plt.subplots(figsize=(8, 8))
+def _fig_plantilla(puntos, R_sec, r_sec, alpha_deg, N, unidad):
+    fig, ax = plt.subplots(figsize=(10, 10))
     ang = [math.radians(alpha_deg * i / 200) for i in range(201)]
     xs_ext = [R_sec*math.sin(a) for a in ang]; ys_ext = [R_sec*math.cos(a) for a in ang]
     xs_int = [r_sec*math.sin(a) for a in ang]; ys_int = [r_sec*math.cos(a) for a in ang]
-    ax.plot(xs_ext, ys_ext, 'b-'); ax.plot(xs_int, ys_int, 'b-')
-    ax.plot([0, xs_ext[0]], [0, ys_ext[0]], 'b-'); ax.plot([0, xs_ext[-1]], [0, ys_ext[-1]], 'b-')
+    ax.plot(xs_ext, ys_ext, 'b-', linewidth=1.2); ax.plot(xs_int, ys_int, 'b-', linewidth=1.2)
+    ax.plot([0, xs_ext[0]], [0, ys_ext[0]], 'b-', linewidth=1.0); ax.plot([0, xs_ext[-1]], [0, ys_ext[-1]], 'b-', linewidth=1.0)
     for p in puntos:
         a = math.radians(p["theta_deg"])
-        ax.plot([r_sec*math.sin(a), R_sec*math.sin(a)], [r_sec*math.cos(a), R_sec*math.cos(a)], 'g--', linewidth=0.6)
-        ax.text(R_sec*math.sin(a)*1.02, R_sec*math.cos(a)*1.02, str(p["i"]), fontsize=7, ha='center')
-
-    # Ejes X/Y en el origen del sector
-    ax.annotate('', xy=(R_sec*0.25, 0), xytext=(0, 0), arrowprops=dict(arrowstyle='->', color='gray', lw=0.8))
-    ax.annotate('', xy=(0, R_sec*0.25), xytext=(0, 0), arrowprops=dict(arrowstyle='->', color='gray', lw=0.8))
-    ax.text(R_sec*0.27, -R_sec*0.02, 'X', fontsize=8, color='gray')
-    ax.text(-R_sec*0.02, R_sec*0.27, 'Y', fontsize=8, color='gray')
-
-    # Cotas: R mayor / R menor en el borde derecho del sector
-    a1 = math.radians(alpha_deg)
-    ax.text((R_sec*0.5)*math.sin(a1), (R_sec*0.5)*math.cos(a1) + 0.02*R_sec,
-            f"R mayor = {R_sec:.1f} {unidad}", fontsize=8, ha='left', color='blue')
-    ax.text((r_sec*0.5)*math.sin(a1), (r_sec*0.5)*math.cos(a1) - 0.02*R_sec,
-            f"R menor = {r_sec:.1f} {unidad}", fontsize=8, ha='left', color='blue')
-
-    # Desarrollo mayor / menor en el punto medio de los arcos
-    am = math.radians(alpha_deg/2)
-    if L_ext is not None:
-        ax.text(R_sec*1.08*math.sin(am), R_sec*1.08*math.cos(am),
-                f"L mayor = {L_ext:.1f} {unidad}", fontsize=8, ha='center', color='green')
-    if L_int is not None:
-        ax.text(r_sec*0.92*math.sin(am), r_sec*0.92*math.cos(am),
-                f"L menor = {L_int:.1f} {unidad}", fontsize=8, ha='center', color='green')
-
-    ax.text(0, -R_sec*1.05, f"α = {alpha_deg:.1f}°", fontsize=8, ha='center', color='gray')
-
-    ax.set_aspect('equal'); ax.set_title(f"Plantilla (N={N}, α={alpha_deg:.1f}°)")
+        ax.plot([r_sec*math.sin(a), R_sec*math.sin(a)], [r_sec*math.cos(a), R_sec*math.cos(a)], 'g--', linewidth=0.5)
+        ax.text(R_sec*math.sin(a)*1.015, R_sec*math.cos(a)*1.015, str(p["i"]), fontsize=6, ha='center')
+    # Ejes X/Y en el origen
+    ax.annotate('', xy=(R_sec*0.28, 0), xytext=(0, 0), arrowprops=dict(arrowstyle='->', color='gray', lw=0.9))
+    ax.annotate('', xy=(0, R_sec*0.28), xytext=(0, 0), arrowprops=dict(arrowstyle='->', color='gray', lw=0.9))
+    ax.text(R_sec*0.30, -R_sec*0.015, 'X', fontsize=10, color='gray')
+    ax.text(-R_sec*0.02, R_sec*0.30, 'Y', fontsize=10, color='gray')
+    ax.set_aspect('equal'); ax.set_title(f"Plantilla (N={N}, α={alpha_deg:.1f}°)", fontsize=12)
     ax.axis('off')
     buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
     return buf
@@ -197,8 +177,8 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
         c.setFont("Helvetica", 10)
         c.drawString(50, y, f"D neutro: {trazo_data['Dn']:.2f} mm | d neutro: {trazo_data['dn']:.2f} mm"); y -= 14
         c.drawString(50, y, f"G: {trazo_data['G']:.2f} mm | α: {trazo_data['alpha_deg']:.2f}°"); y -= 14
-        c.drawString(50, y, f"R sector: {trazo_data['R_sec']:.2f} mm | r sector: {trazo_data['r_sec']:.2f} mm"); y -= 14
-        c.drawString(50, y, f"L ext: {trazo_data['L_ext']:.2f} mm | L int: {trazo_data['L_int']:.2f} mm"); y -= 14
+        c.drawString(50, y, f"R = {trazo_data['R_sec']:.2f} mm | r = {trazo_data['r_sec']:.2f} mm"); y -= 14
+        c.drawString(50, y, f"L = {trazo_data['L_ext']:.2f} mm | l = {trazo_data['L_int']:.2f} mm"); y -= 14
         c.drawString(50, y, f"N: {trazo_data['N']} | Separación: {trazo_data['sep_ext']:.2f} mm")
         c.showPage()
 
@@ -207,23 +187,24 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
         c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "PLANTILLA DESPLEGADA (TRAZO)")
         c.setFont("Helvetica", 10); c.drawString(50, height-80, f"Taller: {nombre} | Folio: {folio} | N={trazo_data['N']} | α={trazo_data['alpha_deg']:.1f}°")
         c.line(50, height-100, width-50, height-100)
-        imgp = _fig_plantilla(trazo_data["puntos"], trazo_data["R_sec"], trazo_data["r_sec"],
-                              trazo_data["alpha_deg"], trazo_data["N"], trazo_data["unidad"],
-                              L_ext=trazo_data.get("L_ext"), L_int=trazo_data.get("L_int"))
-        c.drawImage(ImageReader(imgp), 50, height-460, width=width-100, height=330, preserveAspectRatio=True)
-        y = height-480
+        # Resumen de R, r, L, l, α fuera de la figura
         c.setFont("Helvetica-Bold", 10)
-        c.drawString(50, y, f"R mayor: {trazo_data['R_sec']:.2f} mm | R menor: {trazo_data['r_sec']:.2f} mm | "
-                            f"L mayor: {trazo_data['L_ext']:.2f} mm | L menor: {trazo_data['L_int']:.2f} mm"); y -= 14
-        c.drawString(50, y, "#"); c.drawString(80, y, "θ°"); c.drawString(130, y, "X ext"); c.drawString(200, y, "Y ext"); c.drawString(270, y, "Cuerda"); c.drawString(340, y, "Sagita"); c.drawString(420, y, "Altura")
-        y -= 12; c.setFont("Helvetica", 9)
+        c.drawString(50, height-118, f"R = {trazo_data['R_sec']:.2f} mm | r = {trazo_data['r_sec']:.2f} mm | "
+                                      f"L = {trazo_data['L_ext']:.2f} mm | l = {trazo_data['L_int']:.2f} mm | α = {trazo_data['alpha_deg']:.1f}°")
+        imgp = _fig_plantilla(trazo_data["puntos"], trazo_data["R_sec"], trazo_data["r_sec"], trazo_data["alpha_deg"], trazo_data["N"], trazo_data["unidad"])
+        # Plantilla grande (ocupa ~60% de la hoja)
+        c.drawImage(ImageReader(imgp), 50, height-600, width=width-100, height=470, preserveAspectRatio=True)
+        y = height-615
+        c.setFont("Helvetica-Bold", 8)
+        c.drawString(50, y, "#"); c.drawString(70, y, "θ°"); c.drawString(110, y, "X"); c.drawString(170, y, "Y"); c.drawString(230, y, "Cuerda"); c.drawString(300, y, "Sagita"); c.drawString(370, y, "Altura")
+        y -= 10; c.setFont("Helvetica", 7)
         for p in trazo_data["puntos"]:
-            c.drawString(50, y, str(p["i"])); c.drawString(80, y, f"{p['theta_deg']:.1f}"); c.drawString(130, y, f"{p['x_ext']:.1f}")
-            c.drawString(200, y, f"{p['y_ext']:.1f}"); c.drawString(270, y, f"{p['cuerda_ext']:.1f}")
-            c.drawString(340, y, f"{p['sagita_ext']:.2f}"); c.drawString(420, y, f"{p['altura_ralla']:.1f}")
-            y -= 12
+            c.drawString(50, y, str(p["i"])); c.drawString(70, y, f"{p['theta_deg']:.1f}"); c.drawString(110, y, f"{p['x_ext']:.1f}")
+            c.drawString(170, y, f"{p['y_ext']:.1f}"); c.drawString(230, y, f"{p['cuerda_ext']:.1f}")
+            c.drawString(300, y, f"{p['sagita_ext']:.2f}"); c.drawString(370, y, f"{p['altura_ralla']:.1f}")
+            y -= 10
             if y < 60:
-                c.showPage(); _marca_agua(c, width, height, marca, logo_img); y = height-60; c.setFont("Helvetica", 9)
+                c.showPage(); _marca_agua(c, width, height, marca, logo_img); y = height-60; c.setFont("Helvetica", 7)
         c.showPage()
     c.save(); buffer.seek(0); return buffer
 
