@@ -13,6 +13,24 @@ from mpl_toolkits.mplot3d import Axes3D
 
 UNIDAD_LABEL = {"pza": "pza", "m": "m", "m2": "m²"}
 
+def _parse_trazo(val):
+    """Acepta dict o str (JSON) y devuelve dict o None."""
+    if val is None:
+        return None
+    if isinstance(val, dict):
+        return val
+    if isinstance(val, (bytes, bytearray)):
+        try:
+            return json.loads(val.decode("utf-8"))
+        except Exception:
+            return None
+    if isinstance(val, str):
+        try:
+            return json.loads(val)
+        except Exception:
+            return None
+    return None
+
 # ─── MARCA DE AGUA ───
 def _marca_agua(c, width, height, texto, logo_img=None, alpha=0.10):
     c.saveState()
@@ -306,7 +324,7 @@ def mostrar(mi_taller):
                 cur2.execute("SELECT producto, cantidad FROM trabajo_materiales WHERE trabajo_id=%s", (tid,)); mats = cur2.fetchall()
                 cur2.execute("SELECT resultado FROM trazos WHERE trabajo_id=%s ORDER BY id DESC LIMIT 1", (tid,)); tr_row = cur2.fetchone()
                 cur2.close()
-                trazo_data = json.loads(tr_row[0]) if tr_row and tr_row[0] else None
+                trazo_data = _parse_trazo(tr_row[0]) if tr_row else None
                 td = {"id": tid, "cliente": cli, "descripcion": desc, "cantidad": cant, "fecha_entrega": f_ent,
                       "precio": mo, "anticipo": anticipo, "notas": notas, "creado_en": str(creado),
                       "folio": folio, "material_cliente": mat_cli, "trazador": trazador or ""}
