@@ -1,14 +1,12 @@
 # trazo.py
 import streamlit as st
-import math
-import io
-import json
+import math, io, json
 from datetime import datetime
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from mpl_toolkits.mplot3d import Axes3D
-from utils import get_db
+from utils import get_db, get_config_taller, logo_bytes
+from trabajos import generar_pdf_trabajo
 
 UNIDAD_FACTOR = {"mm": 1.0, "in": 25.4}
 
@@ -51,16 +49,33 @@ def _calcular_cono_truncado_paralelo(D, d, H, e, ref, N, unidad):
             "D": D_mm, "d": d_mm, "H": H_mm}
 
 def guardar_trazo(mi_taller, trabajo_id, parametros, resultado, usuario):
-    conn = get_db()
-    cursor = conn.cursor()
+    conn = get_db(); cursor = conn.cursor()
     cursor.execute("""
         INSERT INTO trazos (tenant_id, trabajo_id, tipo_trazo, parametros, resultado, usuario)
-        VALUES (%s, %s, 'cono_truncado_paralelo', %s, %s, %s)
-        RETURNING id
+        VALUES (%s, %s, 'cono_truncado_paralelo', %s, %s, %s) RETURNING id
     """, (mi_taller, trabajo_id, json.dumps(parametros), json.dumps(resultado), usuario))
-    tid = cursor.fetchone()[0]
-    conn.commit(); cursor.close()
+    tid = cursor.fetchone()[0]; conn.commit(); cursor.close()
     return tid
+
+def _cargar_trabajo_y_trazo(mi_taller, trabajo_id):
+    conn = get_db(); cursor = conn.cursor()
+    cursor.execute("SELECT id, cliente, descripcion, cantidad, fecha_entrega, material_cliente, mano_obra, anticipo, notas, estatus, creado_en, folio, trazador FROM trabajos WHERE id=%s AND tenant_id=%s", (trabajo_id, mi_taller))
+    t = cursor.fetchone()
+    if not t:
+        cursor.close(); return None, None, None
+    trabajo = {"id": t[0], "cliente": t[1], "descripcion": t[2], "cantidad": t[3], "fecha_entrega": t[4],
+               "material_cliente": t[5], "precio": t[6], "anticipo": t[7], "notas": t[8], "estatus": t[9],
+               "creado_en": str(t[10]), "folio": t[11], "trazador": t[12] or ""}
+    cursor.execute("SELECT producto, cantidad FROM trabajo_materiales WHERE trabajo_id=%s", (trabajo_id,))
+    mats = cursor.fetchall()
+    cursor.execute("SELECT resultado FROM trazos WHERE trabajo_id=%s ORDER BY id DESC LIMIT 1", (trabajo_id,))
+    tr = cursor.fetchone()
+    cursor.close()
+    trazo_data = None
+    if tr and tr[0] is not None:
+        try: trazo_data = tr[0] if isinstance(tr[0], dict) else json.loads(tr[0])
+        except Exception: trazo_data = None
+    return trabajo, mats, trazo_data
 
 def mostrar(mi_taller, tipo_negocio="paileria"):
     st.subheader("🧮 Trazos de Pailería")
@@ -96,28 +111,43 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
             c5.metric("R sector", f"{res['R_sec']:.2f} mm"); c6.metric("r sector", f"{res['r_sec']:.2f} mm")
             c7.metric("L ext", f"{res['L_ext']:.2f} mm"); c8.metric("L int", f"{res['L_int']:.2f} mm")
             st.info(f"Separación: {res['sep_ext']:.2f} mm")
-            if res["sep_ext"] > 100:
-                st.warning("⚠️ Separación > 100 mm. Aumenta N para mejor aproximación.")
-            elif res["sep_ext"] < 25:
-                st.warning("⚠️ Separación < 25 mm. Disminuye N para trazar más cómodo.")
+            if res["sep_ext"] > 100: st.warning("⚠️ Separación > 100 mm. Aumenta N.")
+            elif res["sep_ext"] < 25: st.warning("⚠️ Separación < 25 mm. Disminuye N.")
             filas = [{"#":p["i"],"θ°":round(p["theta_deg"],3),"X":round(p["x_ext"],2),"Y":round(p["y_ext"],2),"Cuerda":round(p["cuerda_ext"],2),"Sagita":round(p["sagita_ext"],2),"Altura":round(p["altura_ralla"],2)} for p in res["puntos"]]
             st.dataframe(filas, use_container_width=True, hide_index=True)
 
-            # Guardar en trabajo
             st.divider()
-            st.markdown("### Guardar trazo en un trabajo")
+            st.markdown("### Guardar e imprimir trazo en un trabajo")
             conn = get_db(); cursor = conn.cursor()
-            cursor.execute("SELECT id, folio, descripcion FROM trabajos WHERE tenant_id = %s ORDER BY id DESC LIMIT 20", (mi_taller,))
+            cursor.execute("SELECT id, folio, descripcion FROM trabajos WHERE tenant_id=%s ORDER BY id DESC LIMIT 20", (mi_taller,))
             trabajos = cursor.fetchall(); cursor.close()
             opciones = [(t[0], f"{t[1] or t[0]} - {t[2][:40]}") for t in trabajos] if trabajos else []
             if opciones:
                 labels = [o[1] for o in opciones]
-                sel = st.selectbox("Trabajo", labels, key="trazo_trabajo_sel")
+                presel = st.session_state.get("trazo_trabajo_id")
+                default_idx = 0
+                if presel:
+                    for idx, o in enumerate(opciones):
+                        if o[0] == presel: default_idx = idx; break
+                sel = st.selectbox("Trabajo", labels, index=default_idx, key="trazo_trabajo_sel")
                 id_trabajo = opciones[labels.index(sel)][0]
-                if st.button("💾 Guardar trazo en este trabajo", type="primary"):
-                    usuario = st.session_state.get("username", "")
-                    tid = guardar_trazo(mi_taller, id_trabajo, st.session_state.get("trazo_parametros", {}), res, usuario)
-                    st.success(f"✅ Trazo guardado (ID {tid}) en trabajo {id_trabajo}.")
+                col_a, col_b = st.columns(2)
+                with col_a:
+                    if st.button("💾 Guardar trazo en este trabajo", type="primary", key="trazo_btn_guardar"):
+                        usuario = st.session_state.get("username", "")
+                        tid = guardar_trazo(mi_taller, id_trabajo, st.session_state.get("trazo_parametros", {}), res, usuario)
+                        st.success(f"✅ Trazo guardado (ID {tid}) en trabajo {id_trabajo}.")
+                with col_b:
+                    if st.button("📄 Imprimir 4 hojas", key="trazo_btn_imprimir"):
+                        usuario = st.session_state.get("username", "")
+                        guardar_trazo(mi_taller, id_trabajo, st.session_state.get("trazo_parametros", {}), res, usuario)
+                        trabajo, mats, trazo_data = _cargar_trabajo_y_trazo(mi_taller, id_trabajo)
+                        if not trabajo:
+                            st.error("No se encontró el trabajo.")
+                        else:
+                            cfg = get_config_taller(mi_taller)
+                            pdf = generar_pdf_trabajo(trabajo, mats, mi_taller, config=cfg, logo_img=logo_bytes(mi_taller), trazo_data=trazo_data or res)
+                            st.download_button("📄 Descargar PDF (4 hojas)", pdf, f"trabajo_{trabajo.get('folio') or id_trabajo}.pdf", "application/pdf", key="trazo_dl_pdf")
             else:
                 st.info("No hay trabajos registrados para asociar el trazo.")
     with tab_cnc:
