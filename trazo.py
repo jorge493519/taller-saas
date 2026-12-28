@@ -54,19 +54,67 @@ def _calcular_cono_truncado_paralelo(D, d, H, e, ref, N, unidad):
             "cuerda_int": cuerda_int, "sagita_int": sagita_int,
             "altura_ralla": G
         })
-    return {"Dn": Dn, "dn": dn, "R": R, "r": r, "G": G, "R_sec": R_sec, "r_sec": r_sec,
+    return {"tipo": "cono_truncado_paralelo",
+            "Dn": Dn, "dn": dn, "R": R, "r": r, "G": G, "R_sec": R_sec, "r_sec": r_sec,
             "alpha_deg": alpha_deg, "L_ext": L_ext, "L_int": L_int,
             "sep_ext": sep_ext, "sep_int": sep_int,
             "gap_ext": gap_ext, "gap_int": gap_int,
             "puntos": puntos, "N": N, "unidad": unidad,
             "D": D_mm, "d": d_mm, "H": H_mm}
 
+def _calcular_cono_truncado_inclinado(D, d, H, e, ref, N, unidad, modo_incl="angulo", valor_incl=10.0):
+    D_mm = _a_mm(D, unidad); d_mm = _a_mm(d, unidad); H_mm = _a_mm(H, unidad); e_mm = _a_mm(e, unidad)
+    if ref == "int": Dn, dn = D_mm + e_mm, d_mm + e_mm
+    elif ref == "ext": Dn, dn = D_mm - e_mm, d_mm - e_mm
+    else: Dn, dn = D_mm, d_mm
+    R, r = Dn/2.0, dn/2.0
+    if R <= r: return {"error": "El diámetro mayor debe ser mayor que el menor."}
+
+    if modo_incl == "angulo":
+        tan_ang = math.tan(math.radians(valor_incl))
+    else:
+        tan_ang = valor_incl / r if r > 0 else 0.0
+
+    puntos = []
+    for i in range(N + 1):
+        phi = 2 * math.pi * i / N
+        xb = R * math.cos(phi); yb = R * math.sin(phi); zb = 0.0
+        xt = r * math.cos(phi); yt = r * math.sin(phi)
+        zt = H_mm + tan_ang * xt
+        dx = xt - xb; dy = yt - yb; dz = zt - zb
+        L_real = math.sqrt(dx*dx + dy*dy + dz*dz)
+        puntos.append({
+            "i": i, "phi_deg": math.degrees(phi),
+            "xb": xb, "yb": yb, "zb": zb,
+            "xt": xt, "yt": yt, "zt": zt,
+            "L_real": L_real,
+        })
+    for i in range(N + 1):
+        if i < N:
+            p1 = puntos[i]; p2 = puntos[i+1]
+            cb = math.sqrt((p2["xb"]-p1["xb"])**2 + (p2["yb"]-p1["yb"])**2)
+            ct = math.sqrt((p2["xt"]-p1["xt"])**2 + (p2["yt"]-p1["yt"])**2)
+            puntos[i]["cuerda_base"] = cb
+            puntos[i]["cuerda_boca"] = ct
+        else:
+            puntos[i]["cuerda_base"] = 0.0
+            puntos[i]["cuerda_boca"] = 0.0
+
+    return {
+        "tipo": "cono_truncado_inclinado",
+        "D": D_mm, "d": d_mm, "H": H_mm, "e": e_mm,
+        "Dn": Dn, "dn": dn, "R": R, "r": r,
+        "modo_incl": modo_incl, "valor_incl": valor_incl,
+        "N": N, "unidad": unidad,
+        "puntos": puntos,
+    }
+
 def guardar_trazo(mi_taller, trabajo_id, parametros, resultado, usuario):
     conn = get_db(); cursor = conn.cursor()
     cursor.execute("""
         INSERT INTO trazos (tenant_id, trabajo_id, tipo_trazo, parametros, resultado, usuario)
-        VALUES (%s, %s, 'cono_truncado_paralelo', %s, %s, %s) RETURNING id
-    """, (mi_taller, trabajo_id, json.dumps(parametros), json.dumps(resultado), usuario))
+        VALUES (%s, %s, %s, %s, %s, %s) RETURNING id
+    """, (mi_taller, trabajo_id, parametros.get("tipo","paralelo"), json.dumps(parametros), json.dumps(resultado), usuario))
     tid = cursor.fetchone()[0]; conn.commit(); cursor.close()
     return tid
 
@@ -94,47 +142,82 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
     st.subheader("🧮 Trazos de Pailería")
     tab_campo, tab_cnc = st.tabs(["📐 Campo", "⚙️ CNC"])
     with tab_campo:
-        st.markdown("### Cono truncado paralelo")
-        with st.form("form_cono_paralelo"):
-            col1, col2, col3 = st.columns(3)
-            with col1:
-                unidad = st.selectbox("Unidad", ["mm", "in"], key="cono_unidad")
-                D = st.number_input("Diámetro mayor (D)", min_value=0.0, value=1000.0, step=10.0)
-                d = st.number_input("Diámetro menor (d)", min_value=0.0, value=500.0, step=10.0)
-            with col2:
-                H = st.number_input("Altura (H)", min_value=0.0, value=800.0, step=10.0)
-                e = st.number_input("Espesor (e)", min_value=0.0, value=6.0, step=0.5)
-                ref = st.selectbox("Referencia", ["int","ext","neutro"], format_func=lambda x: {"int":"Interior (+e)","ext":"Exterior (-e)","neutro":"Neutro"}[x])
-            with col3:
-                N = st.number_input("Divisiones (N)", min_value=4, value=16, step=1)
-                modo = st.selectbox("Modo", ["automático","radial","cuerda"], format_func=lambda x: {"automático":"Automático","radial":"Radial","cuerda":"Cuerda/sagita"}[x])
-                limite_radio = st.number_input("Límite radio (mm)", min_value=500.0, value=3000.0, step=100.0)
-            calcular = st.form_submit_button("🧮 Calcular", type="primary")
-        if calcular:
-            res = _calcular_cono_truncado_paralelo(D, d, H, e, ref, int(N), unidad)
-            if "error" in res: st.error(res["error"]); return
-            st.session_state["trazo_resultado"] = res
-            st.session_state["trazo_parametros"] = {"D":D,"d":d,"H":H,"e":e,"ref":ref,"N":int(N),"unidad":unidad,"modo":modo,"limite_radio":limite_radio}
+        tipo_trazo = st.selectbox("Tipo de trazo", ["Cono truncado paralelo", "Cono truncado inclinado (boca en X)"], key="tipo_trazo_sel")
+        if tipo_trazo == "Cono truncado paralelo":
+            st.markdown("### Cono truncado paralelo")
+            with st.form("form_cono_paralelo"):
+                col1, col2, col3 = st.columns(3)
+                with col1:
+                    unidad = st.selectbox("Unidad", ["mm", "in"], key="cono_unidad")
+                    D = st.number_input("Diámetro mayor (D)", min_value=0.0, value=1000.0, step=10.0)
+                    d = st.number_input("Diámetro menor (d)", min_value=0.0, value=500.0, step=10.0)
+                with col2:
+                    H = st.number_input("Altura (H)", min_value=0.0, value=800.0, step=10.0)
+                    e = st.number_input("Espesor (e)", min_value=0.0, value=6.0, step=0.5)
+                    ref = st.selectbox("Referencia", ["int","ext","neutro"], format_func=lambda x: {"int":"Interior (+e)","ext":"Exterior (-e)","neutro":"Neutro"}[x])
+                with col3:
+                    N = st.number_input("Divisiones (N)", min_value=4, value=16, step=1)
+                    modo = st.selectbox("Modo", ["automático","radial","cuerda"], format_func=lambda x: {"automático":"Automático","radial":"Radial","cuerda":"Cuerda/sagita"}[x])
+                    limite_radio = st.number_input("Límite radio (mm)", min_value=500.0, value=3000.0, step=100.0)
+                calcular = st.form_submit_button("🧮 Calcular", type="primary")
+            if calcular:
+                res = _calcular_cono_truncado_paralelo(D, d, H, e, ref, int(N), unidad)
+                if "error" in res: st.error(res["error"]); return
+                st.session_state["trazo_resultado"] = res
+                st.session_state["trazo_parametros"] = {"tipo":"paralelo","D":D,"d":d,"H":H,"e":e,"ref":ref,"N":int(N),"unidad":unidad,"modo":modo,"limite_radio":limite_radio}
+        else:
+            st.markdown("### Cono truncado inclinado (boca menor inclinada en X)")
+            with st.form("form_cono_inclinado"):
+                col1, col2, col3 = st.columns(3)
+                with col1:
+                    unidad = st.selectbox("Unidad", ["mm", "in"], key="cono_unidad_inc")
+                    D = st.number_input("Diámetro mayor (D)", min_value=0.0, value=1000.0, step=10.0)
+                    d = st.number_input("Diámetro menor (d)", min_value=0.0, value=500.0, step=10.0)
+                with col2:
+                    H = st.number_input("Altura (H)", min_value=0.0, value=800.0, step=10.0)
+                    e = st.number_input("Espesor (e)", min_value=0.0, value=6.0, step=0.5)
+                    ref = st.selectbox("Referencia", ["int","ext","neutro"], format_func=lambda x: {"int":"Interior (+e)","ext":"Exterior (-e)","neutro":"Neutro"}[x], key="ref_inc")
+                with col3:
+                    N = st.number_input("Divisiones (N)", min_value=4, value=16, step=1, key="N_inc")
+                    modo_incl = st.selectbox("Tipo de inclinación", ["angulo","offset"], format_func=lambda x: {"angulo":"Ángulo (°)","offset":"Offset en X (mm)"}[x])
+                    valor_incl = st.number_input("Valor de inclinación", min_value=0.0, value=10.0, step=0.5)
+                calcular = st.form_submit_button("🧮 Calcular", type="primary")
+            if calcular:
+                res = _calcular_cono_truncado_inclinado(D, d, H, e, ref, int(N), unidad, modo_incl, valor_incl)
+                if "error" in res: st.error(res["error"]); return
+                st.session_state["trazo_resultado"] = res
+                st.session_state["trazo_parametros"] = {"tipo":"inclinado","D":D,"d":d,"H":H,"e":e,"ref":ref,"N":int(N),"unidad":unidad,"modo_incl":modo_incl,"valor_incl":valor_incl}
+
         res = st.session_state.get("trazo_resultado")
         if res:
-            c1,c2,c3,c4 = st.columns(4)
-            c1.metric("D neutro", f"{res['Dn']:.2f} mm"); c2.metric("d neutro", f"{res['dn']:.2f} mm")
-            c3.metric("G", f"{res['G']:.2f} mm"); c4.metric("α", f"{res['alpha_deg']:.2f}°")
-            c5,c6,c7,c8 = st.columns(4)
-            c5.metric("R", f"{res['R_sec']:.2f} mm"); c6.metric("r", f"{res['r_sec']:.2f} mm")
-            c7.metric("L", f"{res['L_ext']:.2f} mm"); c8.metric("l", f"{res['L_int']:.2f} mm")
-            st.info(f"Separación arco mayor: {res['sep_ext']:.2f} mm | arco menor: {res['sep_int']:.2f} mm")
-            st.info(f"Cierre (gap) mayor: {res.get('gap_ext',0):.2f} mm | menor: {res.get('gap_int',0):.2f} mm")
-            if res["sep_ext"] > 100: st.warning("⚠️ Separación arco mayor > 100 mm. Aumenta N.")
-            elif res["sep_ext"] < 25: st.warning("⚠️ Separación arco mayor < 25 mm. Disminuye N.")
-            filas = [{
-                "#": p["i"], "θ°": round(p["theta_deg"],3),
-                "X": round(p["x_ext"],2), "Y": round(p["y_ext"],2),
-                "C. mayor": round(p["cuerda_ext"],2), "C. menor": round(p["cuerda_int"],2),
-                "Sag. mayor": round(p["sagita_ext"],2), "Sag. menor": round(p["sagita_int"],2),
-                "Altura": round(p["altura_ralla"],2)
-            } for p in res["puntos"]]
-            st.dataframe(filas, use_container_width=True, hide_index=True)
+            if res.get("tipo") == "cono_truncado_inclinado":
+                st.info("Trazo de cono truncado inclinado (plantilla por triangulación).")
+                filas = [{
+                    "#": p["i"], "φ°": round(p["phi_deg"],2),
+                    "L real": round(p["L_real"],2),
+                    "C. base": round(p.get("cuerda_base",0),2),
+                    "C. boca": round(p.get("cuerda_boca",0),2),
+                } for p in res["puntos"]]
+                st.dataframe(filas, use_container_width=True, hide_index=True)
+            else:
+                c1,c2,c3,c4 = st.columns(4)
+                c1.metric("D neutro", f"{res['Dn']:.2f} mm"); c2.metric("d neutro", f"{res['dn']:.2f} mm")
+                c3.metric("G", f"{res['G']:.2f} mm"); c4.metric("α", f"{res['alpha_deg']:.2f}°")
+                c5,c6,c7,c8 = st.columns(4)
+                c5.metric("R", f"{res['R_sec']:.2f} mm"); c6.metric("r", f"{res['r_sec']:.2f} mm")
+                c7.metric("L", f"{res['L_ext']:.2f} mm"); c8.metric("l", f"{res['L_int']:.2f} mm")
+                st.info(f"Separación arco mayor: {res['sep_ext']:.2f} mm | arco menor: {res['sep_int']:.2f} mm")
+                st.info(f"Cierre (gap) mayor: {res.get('gap_ext',0):.2f} mm | menor: {res.get('gap_int',0):.2f} mm")
+                if res["sep_ext"] > 100: st.warning("⚠️ Separación arco mayor > 100 mm. Aumenta N.")
+                elif res["sep_ext"] < 25: st.warning("⚠️ Separación arco mayor < 25 mm. Disminuye N.")
+                filas = [{
+                    "#": p["i"], "θ°": round(p["theta_deg"],3),
+                    "X": round(p["x_ext"],2), "Y": round(p["y_ext"],2),
+                    "C. mayor": round(p["cuerda_ext"],2), "C. menor": round(p["cuerda_int"],2),
+                    "Sag. mayor": round(p["sagita_ext"],2), "Sag. menor": round(p["sagita_int"],2),
+                    "Altura": round(p["altura_ralla"],2)
+                } for p in res["puntos"]]
+                st.dataframe(filas, use_container_width=True, hide_index=True)
 
             st.divider()
             st.markdown("### Guardar e imprimir trazo en un trabajo")
