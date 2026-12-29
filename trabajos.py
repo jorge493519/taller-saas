@@ -124,9 +124,9 @@ def _fig_plantilla_triangulada(trazo_data):
     buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
     return buf
 
-# ─── CODO: 2D, 3D, PLANTILLA ½ GAJO ───
-def _fig_codo_2d(D, R_c, theta_deg, unidad):
-    fig, ax = plt.subplots(figsize=(5, 4))
+# ─── CODO: 2D, 3D, PLANTILLA ½ GAJO (con rallas y números) ───
+def _fig_codo_2d(D, R_c, theta_deg, n_gajos, N, unidad):
+    fig, ax = plt.subplots(figsize=(6, 5))
     R = D / 2
     th = math.radians(theta_deg)
     ang = [th * i / 50 for i in range(51)]
@@ -134,22 +134,43 @@ def _fig_codo_2d(D, R_c, theta_deg, unidad):
     ax.plot(xs, ys, 'k-')
     ax.plot([x + R * math.cos(a) for x, a in zip(xs, ang)], [y - R * math.sin(a) for y, a in zip(ys, ang)], 'k-')
     ax.plot([x - R * math.cos(a) for x, a in zip(xs, ang)], [y + R * math.sin(a) for y, a in zip(ys, ang)], 'k-')
-    ax.set_aspect('equal'); ax.set_title("Alzado codo")
+    # Rallas de gajo (divisiones entre gajos)
+    n_completos = n_gajos - 2
+    # ángulos de los gajos: 2 medios (extremos) + n_completos completos
+    # Para visualizar, dividimos el arco en (n_gajos - 1) partes: extremo izquierdo medio, ... extremo derecho medio
+    # Simplificación: rallas radiales en cada gajo (n_gajos - 1) divisiones interiores
+    for j in range(1, n_gajos - 1):
+        a_j = th * j / (n_gajos - 1)
+        xc = R_c * math.sin(a_j); yc = R_c * (1 - math.cos(a_j))
+        # línea radial (ralla) perpendicular al eje del tubo
+        dx = R * math.cos(a_j); dy = -R * math.sin(a_j)
+        ax.plot([xc - dx, xc + dx], [yc - dy, yc + dy], 'r--', linewidth=0.6)
+        ax.text(xc + 1.2*R*math.sin(a_j), yc - 1.2*R*math.cos(a_j), f"G{j}", fontsize=6, color='red')
+    ax.set_aspect('equal'); ax.set_title("Alzado codo (rallas de gajo)")
     ax.axis('off')
     buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
     return buf
 
-def _fig_codo_3d(D, R_c, theta_deg, unidad):
+def _fig_codo_3d(D, R_c, theta_deg, n_gajos, unidad):
     fig = plt.figure(figsize=(4, 4))
     ax = fig.add_subplot(111, projection='3d')
     R = D / 2
     th = math.radians(theta_deg)
+    # Secciones del codo
     for a in [th * i / 40 for i in range(41)]:
         t = [i * 2 * math.pi / 30 for i in range(31)]
         xs = [(R_c + R * math.cos(tt)) * math.cos(a) for tt in t]
         ys = [(R_c + R * math.cos(tt)) * math.sin(a) for tt in t]
         zs = [R * math.sin(tt) for tt in t]
-        ax.plot(xs, ys, zs, 'k-', linewidth=0.6)
+        ax.plot(xs, ys, zs, 'k-', linewidth=0.5)
+    # Rallas de gajo (secciones en los ángulos de gajo)
+    for j in range(1, n_gajos - 1):
+        a_j = th * j / (n_gajos - 1)
+        t = [i * 2 * math.pi / 30 for i in range(31)]
+        xs = [(R_c + R * math.cos(tt)) * math.cos(a_j) for tt in t]
+        ys = [(R_c + R * math.cos(tt)) * math.sin(a_j) for tt in t]
+        zs = [R * math.sin(tt) for tt in t]
+        ax.plot(xs, ys, zs, 'r--', linewidth=0.7)
     ax.set_title(f"Codo 3D D={D:.0f} R={R_c:.0f} θ={theta_deg:.0f}°", fontsize=7)
     ax.set_xticks([]); ax.set_yticks([]); ax.set_zticks([])
     buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=120); plt.close(fig); buf.seek(0)
@@ -159,10 +180,20 @@ def _fig_plantilla_codo(Dn, theta_g, N, y_vals, unidad):
     fig, ax = plt.subplots(figsize=(10, 4))
     ancho = math.pi * Dn / 2.0
     xs = [ancho * i / N for i in range(N + 1)]
-    ax.plot([0, 0], [0, max(y_vals) + 20], 'k-')
-    ax.plot([0, ancho], [0, 0], 'k-')
-    ax.plot(xs, y_vals, 'r-')
-    ax.set_aspect('equal'); ax.set_title("Plantilla 1/2 gajo (curva de ralla)")
+    # Línea base (recta)
+    ax.plot([0, ancho], [0, 0], 'k-', linewidth=1.0)
+    # Curva de ralla
+    ax.plot(xs, y_vals, 'r-', linewidth=1.2)
+    # Rallas verticales en cada división i (0..N) con números
+    ymin = min(y_vals) if y_vals else 0
+    ymax = max(y_vals) if y_vals else 1
+    for i in range(N + 1):
+        x_i = ancho * i / N
+        ax.plot([x_i, x_i], [ymin - 10, ymax + 10], 'g--', linewidth=0.4)
+        ax.text(x_i, ymax + 12, str(i), fontsize=6, ha='center')
+    # Cota de ancho y ángulo
+    ax.text(ancho/2, ymin - 25, f"Ancho = π·Dn/2 = {ancho:.1f} {unidad} | θ gajo = {theta_g:.2f}°", ha='center', fontsize=8)
+    ax.set_aspect('equal'); ax.set_title("Plantilla 1/2 gajo (curva de ralla + divisiones)")
     ax.axis('off')
     buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
     return buf
@@ -264,22 +295,25 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
         c.setFont("Helvetica", 10); c.drawString(50, height-80, f"Taller: {nombre} | Folio: {folio}")
         c.line(50, height-100, width-50, height-100)
         if tipo == "codo":
-            img2d = _fig_codo_2d(trazo_data["D"], trazo_data["R_c"], trazo_data["theta_deg"], trazo_data["unidad"])
+            img2d = _fig_codo_2d(trazo_data["D"], trazo_data["R_c"], trazo_data["theta_deg"], trazo_data["n_gajos"], trazo_data["N"], trazo_data["unidad"])
             c.drawImage(ImageReader(img2d), 50, height-420, width=width-100, height=300, preserveAspectRatio=True)
-            img3d = _fig_codo_3d(trazo_data["D"], trazo_data["R_c"], trazo_data["theta_deg"], trazo_data["unidad"])
+            img3d = _fig_codo_3d(trazo_data["D"], trazo_data["R_c"], trazo_data["theta_deg"], trazo_data["n_gajos"], trazo_data["unidad"])
             c.drawImage(ImageReader(img3d), width-210, height-230, width=160, height=160, preserveAspectRatio=True)
             y = height-460
             c.setFont("Helvetica-Bold", 12); c.drawString(50, y, "RESUMEN DEL CÁLCULO"); y -= 18
             c.setFont("Helvetica", 10)
+            radio_txt = "Radio corto = 1D = 1 × diámetro" if abs(trazo_data["R_c"] - trazo_data["Dn"]) < 1 else (
+                        "Radio largo = 1.5D = 1.5 × diámetro" if abs(trazo_data["R_c"] - 1.5*trazo_data["Dn"]) < 1 else "Radio personalizado")
             c.drawString(50, y, f"D = {trazo_data['D']:.2f} mm | Dn = {trazo_data['Dn']:.2f} mm | e = {trazo_data['e']:.2f} mm"); y -= 14
-            c.drawString(50, y, f"R codo = {trazo_data['R_c']:.2f} mm | θ = {trazo_data['theta_deg']:.1f}° | θ gajo = {trazo_data['theta_g']:.2f}°"); y -= 14
-            c.drawString(50, y, f"Gajos: {trazo_data['n_gajos']} (incluye 2 medios) | N: {trazo_data['N']} | L gajo = {trazo_data['puntos'][0]['L_g']:.2f} mm")
+            c.drawString(50, y, f"{radio_txt}: R = {trazo_data['R_c']:.2f} mm"); y -= 14
+            c.drawString(50, y, f"θ = {trazo_data['theta_deg']:.1f}° | θ gajo = {trazo_data['theta_g']:.2f}° | Gajos: {trazo_data['n_gajos']} (2 medios + {trazo_data['n_gajos']-2} completos)"); y -= 14
+            c.drawString(50, y, f"N = {trazo_data['N']} | L gajo = {trazo_data['puntos'][0]['L_g']:.2f} mm")
             c.showPage()
 
             # HOJA 4 CODO: PLANTILLA 1/2 GAJO + TABLA
             _marca_agua(c, width, height, marca, logo_img)
             c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "PLANTILLA 1/2 GAJO (CODO)")
-            c.setFont("Helvetica", 10); c.drawString(50, height-80, f"Taller: {nombre} | Folio: {folio} | N={trazo_data['N']} | θ gajo={trazo_data['theta_g']:.1f}°")
+            c.setFont("Helvetica", 10); c.drawString(50, height-80, f"Taller: {nombre} | Folio: {folio} | N={trazo_data['N']} | θ gajo={trazo_data['theta_g']:.1f}° | {radio_txt}")
             c.line(50, height-100, width-50, height-100)
             y_vals = [p["y_i"] for p in trazo_data["puntos"]]
             imgp = _fig_plantilla_codo(trazo_data["Dn"], trazo_data["theta_g"], trazo_data["N"], y_vals, trazo_data["unidad"])
