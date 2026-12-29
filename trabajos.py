@@ -188,21 +188,23 @@ def _fig_plantilla_codo(Dn, theta_g, N, y_vals_pos, L_g, unidad):
     buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
     return buf
 
-def _fig_plantilla_codo_completo(Dn, theta_g, n_gajos, N, y_vals_pos, L_g, unidad):
+def _fig_gajo_completo(Dn, N, y_vals_pos, L_g, unidad):
     fig, ax = plt.subplots(figsize=(10, 6))
     ancho = math.pi * Dn
-    n_completos = max(n_gajos - 2, 0)
-    gajos = [("Medio 1", ancho/2)] + [(f"Completo {j+1}", ancho) for j in range(n_completos)] + [("Medio 2", ancho/2)]
-    x0 = 0
-    for label, w in gajos:
-        xs = [x0 + w * i / N for i in range(N + 1)]
-        y_plot = [y_vals_pos[i] for i in range(N + 1)]
-        ax.plot(xs, y_plot, 'r-', linewidth=0.9)
-        ax.plot([x0, x0 + w], [0, 0], 'k-', linewidth=0.8)
-        ax.plot([x0, x0 + w], [max(y_plot) + L_g, max(y_plot) + L_g], 'b--', linewidth=0.6)
-        ax.text(x0 + w/2, -25, label, fontsize=8, ha='center')
-        x0 += w + 20
-    ax.set_aspect('equal'); ax.set_title(f"Trazo completo de gajos (n={n_gajos})")
+    xs = [ancho * i / N for i in range(N + 1)]
+    ax.plot(xs, y_vals_pos, 'r-', linewidth=1.2)
+    ymax = max(y_vals_pos)
+    ymin = min(y_vals_pos)
+    ys_sup = [ymax + L_g - (y - ymin) for y in y_vals_pos]
+    ax.plot(xs, ys_sup, 'r-', linewidth=1.2)
+    ax.plot([0, 0], [y_vals_pos[0], ys_sup[0]], 'k-', linewidth=1.0)
+    ax.plot([ancho, ancho], [y_vals_pos[-1], ys_sup[-1]], 'k-', linewidth=1.0)
+    for i in range(N + 1):
+        x_i = ancho * i / N
+        ax.plot([x_i, x_i], [ymin, max(ys_sup)], 'g--', linewidth=0.4)
+        ax.text(x_i, max(ys_sup) + 8, str(i), fontsize=6, ha='center')
+    ax.text(ancho/2, -25, f"Ancho = π·Dn = {ancho:.1f} {unidad} | L_g = {L_g:.1f} {unidad}", ha='center', fontsize=8)
+    ax.set_aspect('equal'); ax.set_title("Gajo completo (curva inferior + curva superior + tramo recto)")
     ax.axis('off')
     buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
     return buf
@@ -345,12 +347,12 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
                     c.showPage(); _marca_agua(c, width, height, marca, logo_img); y = height-60; c.setFont("Helvetica", 7)
             c.showPage()
 
-            # HOJA 5 CODO: TRAZO COMPLETO DE GAJOS
+            # HOJA 5 CODO: GAJO COMPLETO (curva inferior + curva superior + tramo recto)
             _marca_agua(c, width, height, marca, logo_img)
-            c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "TRAZO COMPLETO DE GAJOS")
-            c.setFont("Helvetica", 10); c.drawString(50, height-80, f"Taller: {nombre} | Folio: {folio} | n gajos={trazo_data['n_gajos']} | N={trazo_data['N']}")
+            c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "GAJO COMPLETO (CODO)")
+            c.setFont("Helvetica", 10); c.drawString(50, height-80, f"Taller: {nombre} | Folio: {folio} | N={trazo_data['N']} | θ gajo={trazo_data['theta_g']:.1f}° | L_g={L_g:.1f} mm")
             c.line(50, height-100, width-50, height-100)
-            imgc = _fig_plantilla_codo_completo(trazo_data["Dn"], trazo_data["theta_g"], trazo_data["n_gajos"], trazo_data["N"], y_vals_pos, L_g, trazo_data["unidad"])
+            imgc = _fig_gajo_completo(trazo_data["Dn"], trazo_data["N"], y_vals_pos, L_g, trazo_data["unidad"])
             c.drawImage(ImageReader(imgc), 50, height-500, width=width-100, height=350, preserveAspectRatio=True)
             c.showPage()
         else:
