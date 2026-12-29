@@ -12,6 +12,25 @@ UNIDAD_FACTOR = {"mm": 1.0, "in": 25.4}
 
 def _a_mm(v, u): return v * UNIDAD_FACTOR[u]
 
+def _warnings_cono(D, d, H):
+    """Advertencias para cono (ángulo de inclusión)."""
+    R, r = D/2, d/2
+    if R <= r: return []
+    G = math.sqrt(H**2 + (R - r)**2)
+    ang = math.degrees(math.atan2(abs(R - r), H)) * 2  # ángulo total de inclusión
+    w = []
+    if ang > 20:
+        w.append(f"Ángulo de reducción ≈ {ang:.1f}° (> 20°). Puede causar separación del flujo y pérdida de carga. Se recomienda ≤ 20° (ideal 14°).")
+    elif ang > 14:
+        w.append(f"Ángulo de reducción ≈ {ang:.1f}° (aceptable, ideal ≤ 14°).")
+    return w
+
+def _warnings_y(ang_ramal, uso="aire"):
+    w = []
+    if uso == "aire" and ang_ramal > 45:
+        w.append(f"Ángulo de ramal {ang_ramal}° (> 45°). Posible turbulencia/remolinos. Se recomienda ≤ 45° para flujo de aire.")
+    return w
+
 def _calcular_cono_truncado_paralelo(D, d, H, e, ref, N, unidad):
     D_mm = _a_mm(D, unidad); d_mm = _a_mm(d, unidad); H_mm = _a_mm(H, unidad); e_mm = _a_mm(e, unidad)
     if ref == "int": Dn, dn = D_mm + e_mm, d_mm + e_mm
@@ -60,7 +79,8 @@ def _calcular_cono_truncado_paralelo(D, d, H, e, ref, N, unidad):
             "sep_ext": sep_ext, "sep_int": sep_int,
             "gap_ext": gap_ext, "gap_int": gap_int,
             "puntos": puntos, "N": N, "unidad": unidad,
-            "D": D_mm, "d": d_mm, "H": H_mm}
+            "D": D_mm, "d": d_mm, "H": H_mm,
+            "warnings": _warnings_cono(D_mm, d_mm, H_mm)}
 
 def _calcular_cono_truncado_inclinado(D, d, H, e, ref, N, unidad, modo_incl="angulo", valor_incl=10.0):
     D_mm = _a_mm(D, unidad); d_mm = _a_mm(d, unidad); H_mm = _a_mm(H, unidad); e_mm = _a_mm(e, unidad)
@@ -69,12 +89,10 @@ def _calcular_cono_truncado_inclinado(D, d, H, e, ref, N, unidad, modo_incl="ang
     else: Dn, dn = D_mm, d_mm
     R, r = Dn/2.0, dn/2.0
     if R <= r: return {"error": "El diámetro mayor debe ser mayor que el menor."}
-
     if modo_incl == "angulo":
         tan_ang = math.tan(math.radians(valor_incl))
     else:
         tan_ang = valor_incl / r if r > 0 else 0.0
-
     puntos = []
     for i in range(N + 1):
         phi = 2 * math.pi * i / N
@@ -83,55 +101,50 @@ def _calcular_cono_truncado_inclinado(D, d, H, e, ref, N, unidad, modo_incl="ang
         zt = H_mm + tan_ang * xt
         dx = xt - xb; dy = yt - yb; dz = zt - zb
         L_real = math.sqrt(dx*dx + dy*dy + dz*dz)
-        puntos.append({
-            "i": i, "phi_deg": math.degrees(phi),
-            "xb": xb, "yb": yb, "zb": zb,
-            "xt": xt, "yt": yt, "zt": zt,
-            "L_real": L_real,
-        })
+        puntos.append({"i": i, "phi_deg": math.degrees(phi),
+                       "xb": xb, "yb": yb, "zb": zb,
+                       "xt": xt, "yt": yt, "zt": zt,
+                       "L_real": L_real})
     for i in range(N + 1):
         if i < N:
             p1 = puntos[i]; p2 = puntos[i+1]
             cb = math.sqrt((p2["xb"]-p1["xb"])**2 + (p2["yb"]-p1["yb"])**2)
             ct = math.sqrt((p2["xt"]-p1["xt"])**2 + (p2["yt"]-p1["yt"])**2)
-            puntos[i]["cuerda_base"] = cb
-            puntos[i]["cuerda_boca"] = ct
+            puntos[i]["cuerda_base"] = cb; puntos[i]["cuerda_boca"] = ct
         else:
-            puntos[i]["cuerda_base"] = 0.0
-            puntos[i]["cuerda_boca"] = 0.0
+            puntos[i]["cuerda_base"] = 0.0; puntos[i]["cuerda_boca"] = 0.0
+    return {"tipo": "cono_truncado_inclinado",
+            "D": D_mm, "d": d_mm, "H": H_mm, "e": e_mm,
+            "Dn": Dn, "dn": dn, "R": R, "r": r,
+            "modo_incl": modo_incl, "valor_incl": valor_incl,
+            "N": N, "unidad": unidad, "puntos": puntos,
+            "warnings": _warnings_cono(D_mm, d_mm, H_mm)}
 
-    return {
-        "tipo": "cono_truncado_inclinado",
-        "D": D_mm, "d": d_mm, "H": H_mm, "e": e_mm,
-        "Dn": Dn, "dn": dn, "R": R, "r": r,
-        "modo_incl": modo_incl, "valor_incl": valor_incl,
-        "N": N, "unidad": unidad,
-        "puntos": puntos,
-    }
-
-def guardar_trazo(mi_taller, trabajo_id, parametros, resultado, usuario):
+def guardar_trazo(mi_taller, trabajo_id, parametros, resultado, usuario, observaciones=""):
     conn = get_db(); cursor = conn.cursor()
     cursor.execute("""
         INSERT INTO trazos (tenant_id, trabajo_id, tipo_trazo, parametros, resultado, usuario)
         VALUES (%s, %s, %s, %s, %s, %s) RETURNING id
     """, (mi_taller, trabajo_id, parametros.get("tipo","paralelo"), json.dumps(parametros), json.dumps(resultado), usuario))
-    tid = cursor.fetchone()[0]; conn.commit(); cursor.close()
+    tid = cursor.fetchone()[0]
+    if observaciones:
+        cursor.execute("UPDATE trabajos SET observaciones = %s WHERE id = %s AND tenant_id = %s", (observaciones, trabajo_id, mi_taller))
+    conn.commit(); cursor.close()
     return tid
 
 def _cargar_trabajo_y_trazo(mi_taller, trabajo_id):
     conn = get_db(); cursor = conn.cursor()
-    cursor.execute("SELECT id, cliente, descripcion, cantidad, fecha_entrega, material_cliente, mano_obra, anticipo, notas, estatus, creado_en, folio, trazador FROM trabajos WHERE id=%s AND tenant_id=%s", (trabajo_id, mi_taller))
+    cursor.execute("SELECT id, cliente, descripcion, cantidad, fecha_entrega, material_cliente, mano_obra, anticipo, notas, estatus, creado_en, folio, trazador, observaciones FROM trabajos WHERE id=%s AND tenant_id=%s", (trabajo_id, mi_taller))
     t = cursor.fetchone()
     if not t:
         cursor.close(); return None, None, None
     trabajo = {"id": t[0], "cliente": t[1], "descripcion": t[2], "cantidad": t[3], "fecha_entrega": t[4],
                "material_cliente": t[5], "precio": t[6], "anticipo": t[7], "notas": t[8], "estatus": t[9],
-               "creado_en": str(t[10]), "folio": t[11], "trazador": t[12] or ""}
+               "creado_en": str(t[10]), "folio": t[11], "trazador": t[12] or "", "observaciones": t[13] or ""}
     cursor.execute("SELECT producto, cantidad FROM trabajo_materiales WHERE trabajo_id=%s", (trabajo_id,))
     mats = cursor.fetchall()
     cursor.execute("SELECT resultado FROM trazos WHERE trabajo_id=%s ORDER BY id DESC LIMIT 1", (trabajo_id,))
-    tr = cursor.fetchone()
-    cursor.close()
+    tr = cursor.fetchone(); cursor.close()
     trazo_data = None
     if tr and tr[0] is not None:
         try: trazo_data = tr[0] if isinstance(tr[0], dict) else json.loads(tr[0])
@@ -143,6 +156,7 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
     tab_campo, tab_cnc = st.tabs(["📐 Campo", "⚙️ CNC"])
     with tab_campo:
         tipo_trazo = st.selectbox("Tipo de trazo", ["Cono truncado paralelo", "Cono truncado inclinado (boca en X)"], key="tipo_trazo_sel")
+        res = None
         if tipo_trazo == "Cono truncado paralelo":
             st.markdown("### Cono truncado paralelo")
             with st.form("form_cono_paralelo"):
@@ -190,14 +204,14 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
 
         res = st.session_state.get("trazo_resultado")
         if res:
+            for w in res.get("warnings", []):
+                st.warning("⚠️ " + w)
             if res.get("tipo") == "cono_truncado_inclinado":
                 st.info("Trazo de cono truncado inclinado (plantilla por triangulación).")
-                filas = [{
-                    "#": p["i"], "φ°": round(p["phi_deg"],2),
-                    "L real": round(p["L_real"],2),
-                    "C. base": round(p.get("cuerda_base",0),2),
-                    "C. boca": round(p.get("cuerda_boca",0),2),
-                } for p in res["puntos"]]
+                filas = [{"#": p["i"], "φ°": round(p["phi_deg"],2),
+                          "L real": round(p["L_real"],2),
+                          "C. base": round(p.get("cuerda_base",0),2),
+                          "C. boca": round(p.get("cuerda_boca",0),2)} for p in res["puntos"]]
                 st.dataframe(filas, use_container_width=True, hide_index=True)
             else:
                 c1,c2,c3,c4 = st.columns(4)
@@ -210,14 +224,14 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
                 st.info(f"Cierre (gap) mayor: {res.get('gap_ext',0):.2f} mm | menor: {res.get('gap_int',0):.2f} mm")
                 if res["sep_ext"] > 100: st.warning("⚠️ Separación arco mayor > 100 mm. Aumenta N.")
                 elif res["sep_ext"] < 25: st.warning("⚠️ Separación arco mayor < 25 mm. Disminuye N.")
-                filas = [{
-                    "#": p["i"], "θ°": round(p["theta_deg"],3),
-                    "X": round(p["x_ext"],2), "Y": round(p["y_ext"],2),
-                    "C. mayor": round(p["cuerda_ext"],2), "C. menor": round(p["cuerda_int"],2),
-                    "Sag. mayor": round(p["sagita_ext"],2), "Sag. menor": round(p["sagita_int"],2),
-                    "Altura": round(p["altura_ralla"],2)
-                } for p in res["puntos"]]
+                filas = [{"#": p["i"], "θ°": round(p["theta_deg"],3),
+                          "X": round(p["x_ext"],2), "Y": round(p["y_ext"],2),
+                          "C. mayor": round(p["cuerda_ext"],2), "C. menor": round(p["cuerda_int"],2),
+                          "Sag. mayor": round(p["sagita_ext"],2), "Sag. menor": round(p["sagita_int"],2),
+                          "Altura": round(p["altura_ralla"],2)} for p in res["puntos"]]
                 st.dataframe(filas, use_container_width=True, hide_index=True)
+
+            obs_cliente = st.text_area("📝 Observaciones para el cliente (opcional)", key="trazo_obs_cliente")
 
             st.divider()
             st.markdown("### Guardar e imprimir trazo en un trabajo")
@@ -238,19 +252,19 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
                 with col_a:
                     if st.button("💾 Guardar trazo en este trabajo", type="primary", key="trazo_btn_guardar"):
                         usuario = st.session_state.get("username", "")
-                        tid = guardar_trazo(mi_taller, id_trabajo, st.session_state.get("trazo_parametros", {}), res, usuario)
+                        tid = guardar_trazo(mi_taller, id_trabajo, st.session_state.get("trazo_parametros", {}), res, usuario, obs_cliente)
                         st.success(f"✅ Trazo guardado (ID {tid}) en trabajo {id_trabajo}.")
                 with col_b:
-                    if st.button("📄 Imprimir 4 hojas", key="trazo_btn_imprimir"):
+                    if st.button("📄 Imprimir 5 hojas", key="trazo_btn_imprimir"):
                         usuario = st.session_state.get("username", "")
-                        guardar_trazo(mi_taller, id_trabajo, st.session_state.get("trazo_parametros", {}), res, usuario)
+                        guardar_trazo(mi_taller, id_trabajo, st.session_state.get("trazo_parametros", {}), res, usuario, obs_cliente)
                         trabajo, mats, trazo_data = _cargar_trabajo_y_trazo(mi_taller, id_trabajo)
                         if not trabajo:
                             st.error("No se encontró el trabajo.")
                         else:
                             cfg = get_config_taller(mi_taller)
                             pdf = generar_pdf_trabajo(trabajo, mats, mi_taller, config=cfg, logo_img=logo_bytes(mi_taller), trazo_data=trazo_data or res)
-                            st.download_button("📄 Descargar PDF (4 hojas)", pdf, f"trabajo_{trabajo.get('folio') or id_trabajo}.pdf", "application/pdf", key="trazo_dl_pdf")
+                            st.download_button("📄 Descargar PDF (5 hojas)", pdf, f"trabajo_{trabajo.get('folio') or id_trabajo}.pdf", "application/pdf", key="trazo_dl_pdf")
             else:
                 st.info("No hay trabajos registrados para asociar el trazo.")
     with tab_cnc:
