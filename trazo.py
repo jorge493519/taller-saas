@@ -13,22 +13,14 @@ UNIDAD_FACTOR = {"mm": 1.0, "in": 25.4}
 def _a_mm(v, u): return v * UNIDAD_FACTOR[u]
 
 def _warnings_cono(D, d, H):
-    """Advertencias para cono (ángulo de inclusión)."""
     R, r = D/2, d/2
     if R <= r: return []
-    G = math.sqrt(H**2 + (R - r)**2)
-    ang = math.degrees(math.atan2(abs(R - r), H)) * 2  # ángulo total de inclusión
+    ang = math.degrees(math.atan2(abs(R - r), H)) * 2
     w = []
     if ang > 20:
         w.append(f"Ángulo de reducción ≈ {ang:.1f}° (> 20°). Puede causar separación del flujo y pérdida de carga. Se recomienda ≤ 20° (ideal 14°).")
     elif ang > 14:
         w.append(f"Ángulo de reducción ≈ {ang:.1f}° (aceptable, ideal ≤ 14°).")
-    return w
-
-def _warnings_y(ang_ramal, uso="aire"):
-    w = []
-    if uso == "aire" and ang_ramal > 45:
-        w.append(f"Ángulo de ramal {ang_ramal}° (> 45°). Posible turbulencia/remolinos. Se recomienda ≤ 45° para flujo de aire.")
     return w
 
 def _calcular_cono_truncado_paralelo(D, d, H, e, ref, N, unidad):
@@ -155,8 +147,12 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
     st.subheader("🧮 Trazos de Pailería")
     tab_campo, tab_cnc = st.tabs(["📐 Campo", "⚙️ CNC"])
     with tab_campo:
+        st.info("📌 Nota: Selecciona el tipo de trazo, llena los datos y presiona **Calcular**. "
+                "Después podrás guardar el trazo en un trabajo y generar el PDF de 5 hojas "
+                "(Copia Cliente, Copia Taller firmada, Operario, Isométrico y Plantilla). "
+                "Si el ángulo de reducción o del ramal excede lo recomendado, aparecerán observaciones técnicas "
+                "que se imprimirán en la hoja del cliente.")
         tipo_trazo = st.selectbox("Tipo de trazo", ["Cono truncado paralelo", "Cono truncado inclinado (boca en X)"], key="tipo_trazo_sel")
-        res = None
         if tipo_trazo == "Cono truncado paralelo":
             st.markdown("### Cono truncado paralelo")
             with st.form("form_cono_paralelo"):
@@ -231,6 +227,8 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
                           "Altura": round(p["altura_ralla"],2)} for p in res["puntos"]]
                 st.dataframe(filas, use_container_width=True, hide_index=True)
 
+            st.caption("👉 Siguiente paso: escribe las observaciones para el cliente, elige el trabajo y presiona "
+                       "**Guardar trazo en este trabajo** o **Imprimir 5 hojas**.")
             obs_cliente = st.text_area("📝 Observaciones para el cliente (opcional)", key="trazo_obs_cliente")
 
             st.divider()
