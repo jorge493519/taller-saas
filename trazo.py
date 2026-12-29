@@ -12,6 +12,7 @@ UNIDAD_FACTOR = {"mm": 1.0, "in": 25.4}
 
 def _a_mm(v, u): return v * UNIDAD_FACTOR[u]
 
+# ─── WARNINGS ───
 def _warnings_cono(D, d, H):
     R, r = D/2, d/2
     if R <= r: return []
@@ -23,6 +24,15 @@ def _warnings_cono(D, d, H):
         w.append(f"Ángulo de reducción ≈ {ang:.1f}° (aceptable, ideal ≤ 14°).")
     return w
 
+def _warnings_codo(R_c, Dn, n_gajos):
+    w = []
+    if R_c < Dn:
+        w.append(f"Radio de codo {R_c:.1f} mm < 1D ({Dn:.1f} mm). Mayor pérdida de carga.")
+    if n_gajos < 4:
+        w.append(f"Número de gajos {n_gajos} (< 4). Codo muy quebrado; posible turbulencia.")
+    return w
+
+# ─── CONO PARALELO ───
 def _calcular_cono_truncado_paralelo(D, d, H, e, ref, N, unidad):
     D_mm = _a_mm(D, unidad); d_mm = _a_mm(d, unidad); H_mm = _a_mm(H, unidad); e_mm = _a_mm(e, unidad)
     if ref == "int": Dn, dn = D_mm + e_mm, d_mm + e_mm
@@ -74,6 +84,7 @@ def _calcular_cono_truncado_paralelo(D, d, H, e, ref, N, unidad):
             "D": D_mm, "d": d_mm, "H": H_mm,
             "warnings": _warnings_cono(D_mm, d_mm, H_mm)}
 
+# ─── CONO INCLINADO ───
 def _calcular_cono_truncado_inclinado(D, d, H, e, ref, N, unidad, modo_incl="angulo", valor_incl=10.0):
     D_mm = _a_mm(D, unidad); d_mm = _a_mm(d, unidad); H_mm = _a_mm(H, unidad); e_mm = _a_mm(e, unidad)
     if ref == "int": Dn, dn = D_mm + e_mm, d_mm + e_mm
@@ -112,6 +123,41 @@ def _calcular_cono_truncado_inclinado(D, d, H, e, ref, N, unidad, modo_incl="ang
             "N": N, "unidad": unidad, "puntos": puntos,
             "warnings": _warnings_cono(D_mm, d_mm, H_mm)}
 
+# ─── CODO DE GAJOS ───
+def _calcular_codo(D, e, ref, R_c, theta_deg, n_gajos, N, unidad):
+    D_mm = _a_mm(D, unidad); e_mm = _a_mm(e, unidad)
+    R_c_mm = _a_mm(R_c, unidad)
+    if ref == "int": Dn = D_mm + e_mm
+    elif ref == "ext": Dn = D_mm - e_mm
+    else: Dn = D_mm
+    if n_gajos < 3: return {"error": "El número de gajos debe ser al menos 3 (2 medios + al menos 1 completo)."}
+    theta_g = theta_deg / (n_gajos - 1)
+    R_int = R_c_mm - Dn / 2.0
+    R_ext = R_c_mm + Dn / 2.0
+    puntos = []
+    for i in range(N + 1):
+        phi = 2 * math.pi * i / N
+        y_i = (Dn / 2.0) * math.tan(math.radians(theta_g / 2.0)) * math.cos(phi)
+        L_g = R_c_mm * math.radians(theta_g)
+        puntos.append({"i": i, "phi_deg": math.degrees(phi), "y_i": y_i, "L_g": L_g})
+    for i in range(N + 1):
+        if i < N:
+            p1 = puntos[i]; p2 = puntos[i+1]
+            cuerda = 2 * (Dn/2) * math.sin(math.pi / N)
+            puntos[i]["cuerda"] = cuerda
+            puntos[i]["L_real"] = math.sqrt(cuerda**2 + (p2["y_i"] - p1["y_i"])**2)
+        else:
+            puntos[i]["cuerda"] = 0.0
+            puntos[i]["L_real"] = 0.0
+    return {"tipo": "codo",
+            "D": D_mm, "Dn": Dn, "e": e_mm, "ref": ref,
+            "R_c": R_c_mm, "R_int": R_int, "R_ext": R_ext,
+            "theta_deg": theta_deg, "theta_g": theta_g,
+            "n_gajos": n_gajos, "N": N, "unidad": unidad,
+            "puntos": puntos,
+            "warnings": _warnings_codo(R_c_mm, Dn, n_gajos)}
+
+# ─── GUARDAR / CARGAR ───
 def guardar_trazo(mi_taller, trabajo_id, parametros, resultado, usuario, observaciones=""):
     conn = get_db(); cursor = conn.cursor()
     cursor.execute("""
@@ -144,17 +190,16 @@ def _cargar_trabajo_y_trazo(mi_taller, trabajo_id):
     return trabajo, mats, trazo_data
 
 def _info_trabajo(mi_taller, trabajo_id):
-    """Devuelve (folio, cliente, descripcion) del trabajo o None."""
     conn = get_db(); cursor = conn.cursor()
     cursor.execute("SELECT folio, cliente, descripcion FROM trabajos WHERE id=%s AND tenant_id=%s", (trabajo_id, mi_taller))
     row = cursor.fetchone(); cursor.close()
     return row
 
+# ─── UI ───
 def mostrar(mi_taller, tipo_negocio="paileria"):
     st.subheader("🧮 Trazos de Pailería")
     tab_campo, tab_cnc = st.tabs(["📐 Campo", "⚙️ CNC"])
     with tab_campo:
-        # Nota de contexto si viene de un trabajo preseleccionado
         presel = st.session_state.get("trazo_trabajo_id")
         if presel:
             tinfo = _info_trabajo(mi_taller, presel)
@@ -166,7 +211,12 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
                 "(Copia Cliente, Copia Taller firmada, Operario, Isométrico y Plantilla). "
                 "Si el ángulo de reducción o del ramal excede lo recomendado, aparecerán observaciones técnicas "
                 "que se imprimirán en la hoja del cliente.")
-        tipo_trazo = st.selectbox("Tipo de trazo", ["Cono truncado paralelo", "Cono truncado inclinado (boca en X)"], key="tipo_trazo_sel")
+        tipo_trazo = st.selectbox("Tipo de trazo", [
+            "Cono truncado paralelo",
+            "Cono truncado inclinado (boca en X)",
+            "Codo (gajos)"
+        ], key="tipo_trazo_sel")
+
         if tipo_trazo == "Cono truncado paralelo":
             st.markdown("### Cono truncado paralelo")
             with st.form("form_cono_paralelo"):
@@ -189,7 +239,8 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
                 if "error" in res: st.error(res["error"]); return
                 st.session_state["trazo_resultado"] = res
                 st.session_state["trazo_parametros"] = {"tipo":"paralelo","D":D,"d":d,"H":H,"e":e,"ref":ref,"N":int(N),"unidad":unidad,"modo":modo,"limite_radio":limite_radio}
-        else:
+
+        elif tipo_trazo == "Cono truncado inclinado (boca en X)":
             st.markdown("### Cono truncado inclinado (boca menor inclinada en X)")
             with st.form("form_cono_inclinado"):
                 col1, col2, col3 = st.columns(3)
@@ -212,6 +263,31 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
                 st.session_state["trazo_resultado"] = res
                 st.session_state["trazo_parametros"] = {"tipo":"inclinado","D":D,"d":d,"H":H,"e":e,"ref":ref,"N":int(N),"unidad":unidad,"modo_incl":modo_incl,"valor_incl":valor_incl}
 
+        elif tipo_trazo == "Codo (gajos)":
+            st.markdown("### Codo de gajos (tubo cilíndrico)")
+            with st.form("form_codo"):
+                col1, col2, col3 = st.columns(3)
+                with col1:
+                    unidad = st.selectbox("Unidad", ["mm", "in"], key="codo_unidad")
+                    D = st.number_input("Diámetro (D)", min_value=0.0, value=508.0, step=10.0)  # 20"
+                    e = st.number_input("Espesor (e)", min_value=0.0, value=3.175, step=0.5)   # 1/8"
+                with col2:
+                    ref = st.selectbox("Referencia", ["int","ext","neutro"], format_func=lambda x: {"int":"Interior (+e)","ext":"Exterior (-e)","neutro":"Neutro"}[x], key="codo_ref")
+                    radio_tipo = st.selectbox("Radio del codo", ["Corto (1D)", "Largo (1.5D)", "Otro"], key="codo_radio_tipo")
+                    if radio_tipo == "Corto (1D)": R_c = D
+                    elif radio_tipo == "Largo (1.5D)": R_c = 1.5 * D
+                    else: R_c = st.number_input("Radio (R_c)", min_value=0.0, value=D, step=10.0, key="codo_Rc")
+                with col3:
+                    theta_deg = st.number_input("Ángulo del codo (°)", min_value=1.0, value=90.0, step=5.0)
+                    n_gajos = st.number_input("Número de gajos (incluye 2 medios)", min_value=3, value=6, step=1)
+                    N = st.number_input("Divisiones por gajo (N)", min_value=4, value=16, step=1)
+                calcular = st.form_submit_button("🧮 Calcular", type="primary")
+            if calcular:
+                res = _calcular_codo(D, e, ref, R_c, theta_deg, int(n_gajos), int(N), unidad)
+                if "error" in res: st.error(res["error"]); return
+                st.session_state["trazo_resultado"] = res
+                st.session_state["trazo_parametros"] = {"tipo":"codo","D":D,"e":e,"ref":ref,"R_c":R_c,"theta_deg":theta_deg,"n_gajos":int(n_gajos),"N":int(N),"unidad":unidad}
+
         res = st.session_state.get("trazo_resultado")
         if res:
             for w in res.get("warnings", []):
@@ -222,6 +298,16 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
                           "L real": round(p["L_real"],2),
                           "C. base": round(p.get("cuerda_base",0),2),
                           "C. boca": round(p.get("cuerda_boca",0),2)} for p in res["puntos"]]
+                st.dataframe(filas, use_container_width=True, hide_index=True)
+            elif res.get("tipo") == "codo":
+                c1,c2,c3,c4 = st.columns(4)
+                c1.metric("D neutro", f"{res['Dn']:.2f} mm")
+                c2.metric("R codo", f"{res['R_c']:.2f} mm")
+                c3.metric("θ gajo", f"{res['theta_g']:.2f}°")
+                c4.metric("L gajo", f"{res['puntos'][0]['L_g']:.2f} mm")
+                filas = [{"#": p["i"], "φ°": round(p["phi_deg"],2), "y_i": round(p["y_i"],2),
+                          "Cuerda": round(p.get("cuerda",0),2), "L real": round(p.get("L_real",0),2)}
+                         for p in res["puntos"]]
                 st.dataframe(filas, use_container_width=True, hide_index=True)
             else:
                 c1,c2,c3,c4 = st.columns(4)
@@ -260,7 +346,6 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
                 sel = st.selectbox("Trabajo", labels, index=default_idx, key="trazo_trabajo_sel")
                 id_trabajo = opciones[labels.index(sel)][0]
 
-                # Contexto del trabajo seleccionado
                 tinfo = _info_trabajo(mi_taller, id_trabajo)
                 if tinfo:
                     st.info(f"📌 Trabajo seleccionado: **{tinfo[0] or id_trabajo}** — {tinfo[1]} | {tinfo[2]}")
