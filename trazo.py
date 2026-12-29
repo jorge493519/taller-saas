@@ -124,7 +124,7 @@ def _calcular_cono_truncado_inclinado(D, d, H, e, ref, N, unidad, modo_incl="ang
             "warnings": _warnings_cono(D_mm, d_mm, H_mm)}
 
 # ─── CODO DE GAJOS ───
-def _calcular_codo(D, e, ref, R_c, theta_deg, n_gajos, N, unidad):
+def _calcular_codo(D, e, ref, R_c, theta_deg, n_gajos, N, unidad, radio_tipo="Corto (1D)"):
     D_mm = _a_mm(D, unidad); e_mm = _a_mm(e, unidad)
     R_c_mm = _a_mm(R_c, unidad)
     if ref == "int": Dn = D_mm + e_mm
@@ -147,13 +147,18 @@ def _calcular_codo(D, e, ref, R_c, theta_deg, n_gajos, N, unidad):
             puntos[i]["cuerda"] = cuerda
             puntos[i]["L_real"] = math.sqrt(cuerda**2 + (p2["y_i"] - p1["y_i"])**2)
         else:
-            puntos[i]["cuerda"] = 0.0
-            puntos[i]["L_real"] = 0.0
+            puntos[i]["cuerda"] = 0.0; puntos[i]["L_real"] = 0.0
+    min_y = min(p["y_i"] for p in puntos)
+    offset_y = -min_y if min_y < 0 else 0.0
+    for p in puntos:
+        p["y_i_pos"] = p["y_i"] + offset_y
     return {"tipo": "codo",
             "D": D_mm, "Dn": Dn, "e": e_mm, "ref": ref,
             "R_c": R_c_mm, "R_int": R_int, "R_ext": R_ext,
+            "radio_tipo": radio_tipo,
             "theta_deg": theta_deg, "theta_g": theta_g,
             "n_gajos": n_gajos, "N": N, "unidad": unidad,
+            "offset_y": offset_y,
             "puntos": puntos,
             "warnings": _warnings_codo(R_c_mm, Dn, n_gajos)}
 
@@ -207,8 +212,8 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
                 st.info(f"📌 Trabajo seleccionado: **{tinfo[0] or presel}** — {tinfo[1]} | {tinfo[2]}")
 
         st.info("📌 Nota: Selecciona el tipo de trazo, llena los datos y presiona **Calcular**. "
-                "Después podrás guardar el trazo en un trabajo y generar el PDF de 5 hojas "
-                "(Copia Cliente, Copia Taller firmada, Operario, Isométrico y Plantilla). "
+                "Después podrás guardar el trazo en un trabajo y generar el PDF de 6 hojas "
+                "(Copia Cliente, Copia Taller firmada, Operario, Isométrico, Plantilla ½ gajo y Trazo completo). "
                 "Si el ángulo de reducción o del ramal excede lo recomendado, aparecerán observaciones técnicas "
                 "que se imprimirán en la hoja del cliente.")
         tipo_trazo = st.selectbox("Tipo de trazo", [
@@ -269,8 +274,8 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
                 col1, col2, col3 = st.columns(3)
                 with col1:
                     unidad = st.selectbox("Unidad", ["mm", "in"], key="codo_unidad")
-                    D = st.number_input("Diámetro (D)", min_value=0.0, value=508.0, step=10.0)  # 20"
-                    e = st.number_input("Espesor (e)", min_value=0.0, value=3.175, step=0.5)   # 1/8"
+                    D = st.number_input("Diámetro (D)", min_value=0.0, value=508.0, step=10.0)
+                    e = st.number_input("Espesor (e)", min_value=0.0, value=3.175, step=0.5)
                 with col2:
                     ref = st.selectbox("Referencia", ["int","ext","neutro"], format_func=lambda x: {"int":"Interior (+e)","ext":"Exterior (-e)","neutro":"Neutro"}[x], key="codo_ref")
                     radio_tipo = st.selectbox("Radio del codo", ["Corto (1D)", "Largo (1.5D)", "Otro"], key="codo_radio_tipo")
@@ -283,10 +288,10 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
                     N = st.number_input("Divisiones por gajo (N)", min_value=4, value=16, step=1)
                 calcular = st.form_submit_button("🧮 Calcular", type="primary")
             if calcular:
-                res = _calcular_codo(D, e, ref, R_c, theta_deg, int(n_gajos), int(N), unidad)
+                res = _calcular_codo(D, e, ref, R_c, theta_deg, int(n_gajos), int(N), unidad, radio_tipo)
                 if "error" in res: st.error(res["error"]); return
                 st.session_state["trazo_resultado"] = res
-                st.session_state["trazo_parametros"] = {"tipo":"codo","D":D,"e":e,"ref":ref,"R_c":R_c,"theta_deg":theta_deg,"n_gajos":int(n_gajos),"N":int(N),"unidad":unidad}
+                st.session_state["trazo_parametros"] = {"tipo":"codo","D":D,"e":e,"ref":ref,"R_c":R_c,"radio_tipo":radio_tipo,"theta_deg":theta_deg,"n_gajos":int(n_gajos),"N":int(N),"unidad":unidad}
 
         res = st.session_state.get("trazo_resultado")
         if res:
@@ -305,7 +310,8 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
                 c2.metric("R codo", f"{res['R_c']:.2f} mm")
                 c3.metric("θ gajo", f"{res['theta_g']:.2f}°")
                 c4.metric("L gajo", f"{res['puntos'][0]['L_g']:.2f} mm")
-                filas = [{"#": p["i"], "φ°": round(p["phi_deg"],2), "y_i": round(p["y_i"],2),
+                st.caption(f"Radio: {res.get('radio_tipo','')} — R = {res['R_c']:.2f} mm | Offset y = {res.get('offset_y',0):.2f} mm")
+                filas = [{"#": p["i"], "φ°": round(p["phi_deg"],2), "y_i": round(p["y_i_pos"],2),
                           "Cuerda": round(p.get("cuerda",0),2), "L real": round(p.get("L_real",0),2)}
                          for p in res["puntos"]]
                 st.dataframe(filas, use_container_width=True, hide_index=True)
@@ -328,7 +334,7 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
                 st.dataframe(filas, use_container_width=True, hide_index=True)
 
             st.caption("👉 Siguiente paso: escribe las observaciones para el cliente, elige el trabajo y presiona "
-                       "**Guardar trazo en este trabajo** o **Imprimir 5 hojas**.")
+                       "**Guardar trazo en este trabajo** o **Imprimir 6 hojas**.")
             obs_cliente = st.text_area("📝 Observaciones para el cliente (opcional)", key="trazo_obs_cliente")
 
             st.divider()
@@ -357,7 +363,7 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
                         tid = guardar_trazo(mi_taller, id_trabajo, st.session_state.get("trazo_parametros", {}), res, usuario, obs_cliente)
                         st.success(f"✅ Trazo guardado (ID {tid}) en trabajo {id_trabajo}.")
                 with col_b:
-                    if st.button("📄 Imprimir 5 hojas", key="trazo_btn_imprimir"):
+                    if st.button("📄 Imprimir 6 hojas", key="trazo_btn_imprimir"):
                         usuario = st.session_state.get("username", "")
                         guardar_trazo(mi_taller, id_trabajo, st.session_state.get("trazo_parametros", {}), res, usuario, obs_cliente)
                         trabajo, mats, trazo_data = _cargar_trabajo_y_trazo(mi_taller, id_trabajo)
@@ -366,7 +372,7 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
                         else:
                             cfg = get_config_taller(mi_taller)
                             pdf = generar_pdf_trabajo(trabajo, mats, mi_taller, config=cfg, logo_img=logo_bytes(mi_taller), trazo_data=trazo_data or res)
-                            st.download_button("📄 Descargar PDF (5 hojas)", pdf, f"trabajo_{trabajo.get('folio') or id_trabajo}.pdf", "application/pdf", key="trazo_dl_pdf")
+                            st.download_button("📄 Descargar PDF (6 hojas)", pdf, f"trabajo_{trabajo.get('folio') or id_trabajo}.pdf", "application/pdf", key="trazo_dl_pdf")
             else:
                 st.info("No hay trabajos registrados para asociar el trazo.")
     with tab_cnc:
