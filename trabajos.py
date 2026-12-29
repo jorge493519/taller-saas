@@ -39,8 +39,7 @@ def _fig_isometrico_3d(D, d, H, unidad, inclinado=False):
     R, r = D/2, d/2
     theta = [i*2*math.pi/80 for i in range(81)]
     for z, rad, incl in [(0, R, False), (H, r, inclinado)]:
-        xs = [rad*math.cos(t) for t in theta]
-        ys = [rad*math.sin(t) for t in theta]
+        xs = [rad*math.cos(t) for t in theta]; ys = [rad*math.sin(t) for t in theta]
         zs = [z + (0.2*H*math.cos(t) if incl else 0) for t in theta]
         ax.plot(xs, ys, zs, 'k-', linewidth=0.8)
     for t in [0, math.pi/2, math.pi, 3*math.pi/2]:
@@ -125,15 +124,10 @@ def _fig_plantilla_triangulada(trazo_data):
     buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
     return buf
 
-def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_img=None, trazo_data=None):
-    buffer = io.BytesIO(); c = canvas.Canvas(buffer, pagesize=letter); width, height = letter
-    cfg = config or {}; nombre = cfg.get("nombre_comercial") or nombre_taller
-    folio = trabajo.get("folio") or f"TRAB-{trabajo.get('id')}"
-    marca = f"{nombre} — {folio} — COPIA NO VÁLIDA SIN FIRMA"
-
-    # HOJA 1 CLIENTE
+def _hoja_cliente(c, trabajo, materiales, nombre, folio, marca, logo_img, trazo_data, copia_label):
+    width, height = letter
     _marca_agua(c, width, height, marca, logo_img)
-    c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "ORDEN DE TRABAJO — CLIENTE")
+    c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, f"ORDEN DE TRABAJO — {copia_label}")
     c.setFont("Helvetica", 10)
     c.drawString(50, height-80, f"Taller: {nombre}"); c.drawString(50, height-95, f"Folio: {folio}")
     c.drawString(350, height-95, f"Fecha pedido: {str(trabajo.get('creado_en',''))[:10]}")
@@ -155,6 +149,17 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
         for m in materiales:
             c.drawString(60, y, f"- {str(m[0])[:50]} x{m[1]} {UNIDAD_LABEL.get(m[2] if len(m)>2 else 'pza','pza')}"); y -= 14
         y -= 6
+    # Observaciones
+    obs = trabajo.get("observaciones") or ""
+    warns = (trazo_data or {}).get("warnings", []) if trazo_data else []
+    if obs or warns:
+        c.setFont("Helvetica-Bold", 12); c.drawString(50, y, "OBSERVACIONES TÉCNICAS"); y -= 16
+        c.setFont("Helvetica", 10)
+        for w in warns:
+            for i in range(0, len(w), 90): c.drawString(50, y, w[i:i+90]); y -= 13
+        if obs:
+            for i in range(0, len(obs), 90): c.drawString(50, y, obs[i:i+90]); y -= 13
+        y -= 8
     c.setFont("Helvetica-Bold", 12); c.drawString(50, y, "NOTAS:"); y -= 16
     c.setFont("Helvetica", 10)
     notas = trabajo.get("notas") or ""
@@ -167,7 +172,8 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
     c.drawString(50, y, "Fecha: _____________________"); c.drawString(320, y, "Fecha: _____________________")
     c.showPage()
 
-    # HOJA 2 OPERARIO
+def _hoja_operario(c, trabajo, materiales, nombre, folio, marca, logo_img):
+    width, height = letter
     _marca_agua(c, width, height, marca, logo_img)
     c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "ORDEN DE TRABAJO — OPERARIO")
     c.setFont("Helvetica", 10)
@@ -189,6 +195,7 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
         y -= 6
     c.setFont("Helvetica-Bold", 12); c.drawString(50, y, "NOTAS:"); y -= 16
     c.setFont("Helvetica", 10)
+    notas = trabajo.get("notas") or ""
     for i in range(0, len(notas), 80): c.drawString(50, y, notas[i:i+80]); y -= 14
     y -= 24
     c.setFont("Helvetica-Bold", 12); c.drawString(50, y, "RECIBIÓ (Operario)"); c.drawString(320, y, "ENTREGÓ (Supervisor)"); y -= 30
@@ -197,6 +204,19 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
     c.drawString(50, y, "Firma: _____________________"); c.drawString(320, y, "Firma: _____________________"); y -= 25
     c.drawString(50, y, "Fecha: _____________________"); c.drawString(320, y, "Fecha: _____________________")
     c.showPage()
+
+def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_img=None, trazo_data=None):
+    buffer = io.BytesIO(); c = canvas.Canvas(buffer, pagesize=letter); width, height = letter
+    cfg = config or {}; nombre = cfg.get("nombre_comercial") or nombre_taller
+    folio = trabajo.get("folio") or f"TRAB-{trabajo.get('id')}"
+    marca = f"{nombre} — {folio} — COPIA NO VÁLIDA SIN FIRMA"
+
+    # HOJA 1A CLIENTE
+    _hoja_cliente(c, trabajo, materiales, nombre, folio, marca, logo_img, trazo_data, "COPIA CLIENTE")
+    # HOJA 1B TALLER
+    _hoja_cliente(c, trabajo, materiales, nombre, folio, marca, logo_img, trazo_data, "COPIA TALLER (FIRMADA)")
+    # HOJA 2 OPERARIO
+    _hoja_operario(c, trabajo, materiales, nombre, folio, marca, logo_img)
 
     # HOJA 3 ISOMÉTRICO
     if trazo_data:
@@ -349,14 +369,15 @@ def mostrar(mi_taller):
             conn.commit(); st.session_state["trabajo_materiales_temp"] = []; st.success(f"✅ Trabajo {folio} guardado (ID {trabajo_id})."); st.rerun()
 
     st.divider(); st.markdown("### 📋 Trabajos registrados")
-    cursor.execute("SELECT id, cliente, descripcion, cantidad, fecha_entrega, material_cliente, mano_obra, anticipo, notas, estatus, creado_en, folio, trazador FROM trabajos WHERE tenant_id=%s ORDER BY id DESC", (mi_taller,))
+    cursor.execute("SELECT id, cliente, descripcion, cantidad, fecha_entrega, material_cliente, mano_obra, anticipo, notas, estatus, creado_en, folio, trazador, observaciones FROM trabajos WHERE tenant_id=%s ORDER BY id DESC", (mi_taller,))
     trabajos = cursor.fetchall(); cursor.close()
     if not trabajos: st.info("No hay trabajos registrados."); return
     for t in trabajos:
-        tid, cli, desc, cant, f_ent, mat_cli, mo, anticipo, notas, estatus, creado, folio, trazador = t
+        tid, cli, desc, cant, f_ent, mat_cli, mo, anticipo, notas, estatus, creado, folio, trazador, obs = t
         icono = "🟡" if estatus == "Pendiente" else ("🔵" if estatus == "En proceso" else ("🟢" if estatus == "Terminado" else "📤"))
         saldo = mo - anticipo
-        st.markdown(f"**{icono} {folio or f'#{tid}'}** - {cli} | {desc} | Entrega: {f_ent} | Total: ${mo:,.2f} | Anticipo: ${anticipo:,.2f} | Saldo: ${saldo:,.2f} | {estatus}")
+        obs_icon = " 📝" if obs else ""
+        st.markdown(f"**{icono} {folio or f'#{tid}'}**{obs_icon} - {cli} | {desc} | Entrega: {f_ent} | Total: ${mo:,.2f} | Anticipo: ${anticipo:,.2f} | Saldo: ${saldo:,.2f} | {estatus}")
         col_b1, col_b2, col_b3, col_b4 = st.columns(4)
         with col_b1:
             if estatus == "Pendiente" and st.button("▶️ Empezar", key=f"ini_{tid}"):
