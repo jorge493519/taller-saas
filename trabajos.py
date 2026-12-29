@@ -201,7 +201,8 @@ def _fig_gajo_completo(Dn, N, y_vals_pos, L_g, unidad):
     ax.plot([ancho, ancho], [y_vals_pos[-1], ys_sup[-1]], 'k-', linewidth=1.0)
     for i in range(N + 1):
         x_i = ancho * i / N
-        ax.plot([x_i, x_i], [ymin, max(ys_sup)], 'g--', linewidth=0.4)
+        # Ralla vertical exactamente de la curva inferior a la superior
+        ax.plot([x_i, x_i], [y_vals_pos[i], ys_sup[i]], 'g--', linewidth=0.4)
         ax.text(x_i, max(ys_sup) + 8, str(i), fontsize=6, ha='center')
     ax.text(ancho/2, -25, f"Ancho = π·Dn = {ancho:.1f} {unidad} | L_g = {L_g:.1f} {unidad}", ha='center', fontsize=8)
     ax.set_aspect('equal'); ax.set_title("Gajo completo (curva inferior + curva superior + tramo recto)")
@@ -326,7 +327,7 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
             c.drawString(50, y, f"N = {trazo_data['N']} | L gajo = {trazo_data['puntos'][0]['L_g']:.2f} mm | Offset y = {trazo_data.get('offset_y',0):.2f} mm")
             c.showPage()
 
-            # HOJA 4 CODO: PLANTILLA 1/2 GAJO + TABLA (sin cuerda)
+            # HOJA 4 CODO: PLANTILLA 1/2 GAJO + TABLA
             _marca_agua(c, width, height, marca, logo_img)
             c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "PLANTILLA 1/2 GAJO (CODO)")
             c.setFont("Helvetica", 10); c.drawString(50, height-80, f"Taller: {nombre} | Folio: {folio} | N={trazo_data['N']} | θ gajo={trazo_data['theta_g']:.1f}° | {radio_txt}")
@@ -348,7 +349,7 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
                     c.showPage(); _marca_agua(c, width, height, marca, logo_img); y = height-60; c.setFont("Helvetica", 7)
             c.showPage()
 
-            # HOJA 5 CODO: GAJO COMPLETO + TABLA (Cota inf, Cota sup, L real)
+            # HOJA 5 CODO: GAJO COMPLETO + TABLA + NOTA
             _marca_agua(c, width, height, marca, logo_img)
             c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "GAJO COMPLETO (CODO)")
             c.setFont("Helvetica", 10); c.drawString(50, height-80, f"Taller: {nombre} | Folio: {folio} | N={trazo_data['N']} | θ gajo={trazo_data['theta_g']:.1f}° | L_g={L_g:.1f} mm")
@@ -371,6 +372,11 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
                 y -= 10
                 if y < 60:
                     c.showPage(); _marca_agua(c, width, height, marca, logo_img); y = height-60; c.setFont("Helvetica", 7)
+            # Nota al pie
+            c.setFont("Helvetica-Oblique", 7)
+            c.drawString(50, 40, "Las divisiones (rallas) son las mismas en ambas curvas (tomadas de la boca redonda). "
+                                "Cota inf = altura de la curva inferior desde la línea base; Cota sup = altura de la curva superior desde la línea base; "
+                                "L real = distancia entre puntos consecutivos.")
             c.showPage()
         else:
             inclinado = tipo == "cono_truncado_inclinado"
