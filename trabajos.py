@@ -124,7 +124,7 @@ def _fig_plantilla_triangulada(trazo_data):
     buf = io.BytesIO(); plt.tight_layout(); plt.savefig(buf, format='png', dpi=150); plt.close(fig); buf.seek(0)
     return buf
 
-# ─── CODO: 2D, 3D, PLANTILLA ½ GAJO (con rallas, números y tramo recto) ───
+# ─── CODO: 2D, 3D, PLANTILLA ½ GAJO (con índice) ───
 def _fig_codo_2d(D, R_c, theta_deg, n_gajos, N, unidad):
     fig, ax = plt.subplots(figsize=(6, 5))
     R = D / 2
@@ -326,7 +326,7 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
             c.drawString(50, y, f"N = {trazo_data['N']} | L gajo = {trazo_data['puntos'][0]['L_g']:.2f} mm | Offset y = {trazo_data.get('offset_y',0):.2f} mm")
             c.showPage()
 
-            # HOJA 4 CODO: PLANTILLA 1/2 GAJO + TABLA
+            # HOJA 4 CODO: PLANTILLA 1/2 GAJO + TABLA (sin φ°, y_inf, y_sup)
             _marca_agua(c, width, height, marca, logo_img)
             c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "PLANTILLA 1/2 GAJO (CODO)")
             c.setFont("Helvetica", 10); c.drawString(50, height-80, f"Taller: {nombre} | Folio: {folio} | N={trazo_data['N']} | θ gajo={trazo_data['theta_g']:.1f}° | {radio_txt}")
@@ -337,17 +337,17 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
             c.drawImage(ImageReader(imgp), 50, height-500, width=width-100, height=350, preserveAspectRatio=True)
             y = height-515
             c.setFont("Helvetica-Bold", 8)
-            c.drawString(40, y, "#"); c.drawString(58, y, "φ°"); c.drawString(95, y, "y_i"); c.drawString(160, y, "Cuerda"); c.drawString(230, y, "L real")
+            c.drawString(40, y, "#"); c.drawString(70, y, "Cota"); c.drawString(140, y, "Cuerda"); c.drawString(210, y, "L real")
             y -= 10; c.setFont("Helvetica", 7)
             for p in trazo_data["puntos"]:
-                c.drawString(40, y, str(p["i"])); c.drawString(58, y, f"{p['phi_deg']:.1f}"); c.drawString(95, y, f"{p['y_i_pos']:.1f}")
-                c.drawString(160, y, f"{p.get('cuerda',0):.1f}"); c.drawString(230, y, f"{p.get('L_real',0):.1f}")
+                c.drawString(40, y, str(p["i"])); c.drawString(70, y, f"{p['y_i_pos']:.1f}")
+                c.drawString(140, y, f"{p.get('cuerda',0):.1f}"); c.drawString(210, y, f"{p.get('L_real',0):.1f}")
                 y -= 10
                 if y < 60:
                     c.showPage(); _marca_agua(c, width, height, marca, logo_img); y = height-60; c.setFont("Helvetica", 7)
             c.showPage()
 
-            # HOJA 6 CODO: GAJO COMPLETO + TABLA
+            # HOJA 5 CODO: GAJO COMPLETO + TABLA (sin φ°, y_inf, y_sup)
             _marca_agua(c, width, height, marca, logo_img)
             c.setFont("Helvetica-Bold", 18); c.drawString(50, height-60, "GAJO COMPLETO (CODO)")
             c.setFont("Helvetica", 10); c.drawString(50, height-80, f"Taller: {nombre} | Folio: {folio} | N={trazo_data['N']} | θ gajo={trazo_data['theta_g']:.1f}° | L_g={L_g:.1f} mm")
@@ -356,16 +356,11 @@ def generar_pdf_trabajo(trabajo, materiales, nombre_taller, config=None, logo_im
             c.drawImage(ImageReader(imgc), 50, height-500, width=width-100, height=350, preserveAspectRatio=True)
             y = height-515
             c.setFont("Helvetica-Bold", 8)
-            c.drawString(40, y, "#"); c.drawString(58, y, "φ°"); c.drawString(95, y, "y_inf"); c.drawString(150, y, "y_sup"); c.drawString(210, y, "Cuerda"); c.drawString(270, y, "L real")
+            c.drawString(40, y, "#"); c.drawString(70, y, "Cota"); c.drawString(140, y, "Cuerda"); c.drawString(210, y, "L real")
             y -= 10; c.setFont("Helvetica", 7)
-            ymax = max(y_vals_pos) if y_vals_pos else 1
-            ymin = min(y_vals_pos) if y_vals_pos else 0
             for p in trazo_data["puntos"]:
-                y_inf = p["y_i_pos"]
-                y_sup = ymax + L_g - (p["y_i_pos"] - ymin)
-                c.drawString(40, y, str(p["i"])); c.drawString(58, y, f"{p['phi_deg']:.1f}")
-                c.drawString(95, y, f"{y_inf:.1f}"); c.drawString(150, y, f"{y_sup:.1f}")
-                c.drawString(210, y, f"{p.get('cuerda',0):.1f}"); c.drawString(270, y, f"{p.get('L_real',0):.1f}")
+                c.drawString(40, y, str(p["i"])); c.drawString(70, y, f"{p['y_i_pos']:.1f}")
+                c.drawString(140, y, f"{p.get('cuerda',0):.1f}"); c.drawString(210, y, f"{p.get('L_real',0):.1f}")
                 y -= 10
                 if y < 60:
                     c.showPage(); _marca_agua(c, width, height, marca, logo_img); y = height-60; c.setFont("Helvetica", 7)
