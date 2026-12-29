@@ -143,10 +143,24 @@ def _cargar_trabajo_y_trazo(mi_taller, trabajo_id):
         except Exception: trazo_data = None
     return trabajo, mats, trazo_data
 
+def _info_trabajo(mi_taller, trabajo_id):
+    """Devuelve (folio, cliente, descripcion) del trabajo o None."""
+    conn = get_db(); cursor = conn.cursor()
+    cursor.execute("SELECT folio, cliente, descripcion FROM trabajos WHERE id=%s AND tenant_id=%s", (trabajo_id, mi_taller))
+    row = cursor.fetchone(); cursor.close()
+    return row
+
 def mostrar(mi_taller, tipo_negocio="paileria"):
     st.subheader("🧮 Trazos de Pailería")
     tab_campo, tab_cnc = st.tabs(["📐 Campo", "⚙️ CNC"])
     with tab_campo:
+        # Nota de contexto si viene de un trabajo preseleccionado
+        presel = st.session_state.get("trazo_trabajo_id")
+        if presel:
+            tinfo = _info_trabajo(mi_taller, presel)
+            if tinfo:
+                st.info(f"📌 Trabajo seleccionado: **{tinfo[0] or presel}** — {tinfo[1]} | {tinfo[2]}")
+
         st.info("📌 Nota: Selecciona el tipo de trazo, llena los datos y presiona **Calcular**. "
                 "Después podrás guardar el trazo en un trabajo y generar el PDF de 5 hojas "
                 "(Copia Cliente, Copia Taller firmada, Operario, Isométrico y Plantilla). "
@@ -239,13 +253,18 @@ def mostrar(mi_taller, tipo_negocio="paileria"):
             opciones = [(t[0], f"{t[1] or t[0]} - {t[2][:40]}") for t in trabajos] if trabajos else []
             if opciones:
                 labels = [o[1] for o in opciones]
-                presel = st.session_state.get("trazo_trabajo_id")
                 default_idx = 0
                 if presel:
                     for idx, o in enumerate(opciones):
                         if o[0] == presel: default_idx = idx; break
                 sel = st.selectbox("Trabajo", labels, index=default_idx, key="trazo_trabajo_sel")
                 id_trabajo = opciones[labels.index(sel)][0]
+
+                # Contexto del trabajo seleccionado
+                tinfo = _info_trabajo(mi_taller, id_trabajo)
+                if tinfo:
+                    st.info(f"📌 Trabajo seleccionado: **{tinfo[0] or id_trabajo}** — {tinfo[1]} | {tinfo[2]}")
+
                 col_a, col_b = st.columns(2)
                 with col_a:
                     if st.button("💾 Guardar trazo en este trabajo", type="primary", key="trazo_btn_guardar"):
